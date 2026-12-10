@@ -80,33 +80,42 @@ export function Reports({ ctx }: { ctx: Ctx }) {
     ctx.filters.status !== 'all' && ctx.filters.status,
   ].filter(Boolean).join(' · ');
 
-  const summaryRows = (() => {
+  /** Single source for the summary: the on-screen table and the Excel sheet both read this list. */
+  const summarySpec = (() => {
     const { k, p } = data;
-    const row = (Metric: string, cur: number, prev: number | undefined, fmt: (n: number) => string, pts = false) => ({
-      Metric,
-      'This period': fmt(cur),
-      'Previous period': prev === undefined ? '' : fmt(prev),
-      Change: prev === undefined ? '' : pts ? `${((cur - prev) * 100).toFixed(1)} pts` : (() => { const c = pctChange(cur, prev); return c === null ? 'new' : `${(c * 100).toFixed(1)}%`; })(),
-    });
-    return [
-      row('Inbound calls', k.inbound, p?.inbound, fmtInt),
-      row('Answered by agent', k.answered, p?.answered, fmtInt),
-      row('Missed inbound', k.missed, p?.missed, fmtInt),
-      row('Answer rate', k.answerRate, p?.answerRate, (n) => fmtPct(n, 1), true),
-      row('Callers awaiting callback', k.pendingCallbacks, p?.pendingCallbacks, fmtInt),
-      row('Outbound calls', k.outbound, p?.outbound, fmtInt),
-      row('Outbound connected', k.outConnected, p?.outConnected, fmtInt),
-      row('· Missed-call callbacks', k.callbacks, p?.callbacks, fmtInt),
-      row('· Callbacks connected', k.callbacksConnected, p?.callbacksConnected, fmtInt),
-      row('· New outbound', k.newOut, p?.newOut, fmtInt),
-      row('· New outbound connected', k.newOutConnected, p?.newOutConnected, fmtInt),
-      row('Connect rate', k.connectRate, p?.connectRate, (n) => fmtPct(n, 1), true),
-      row('Total talk time', k.talkSec, p?.talkSec, fmtDuration),
-      row('Avg talk per call', k.avgTalkSec, p?.avgTalkSec, fmtDuration),
-      row('Unique people', k.uniqueCustomers, p?.uniqueCustomers, fmtInt),
-      row('Cost (BDT)', k.cost, p?.cost, (n) => n.toFixed(2)),
+    type Spec = { label: string; cur: number; prev?: number; fmt: (n: number) => string; good?: boolean; pts?: boolean; indent?: boolean };
+    const n = fmtInt, pc = (x: number) => fmtPct(x, 1);
+    const list: Spec[] = [
+      { label: 'Total inbound calls', cur: k.inbound, prev: p?.inbound, fmt: n },
+      { label: 'Unique callers', cur: k.uniqueCallers, prev: p?.uniqueCallers, fmt: n, indent: true },
+      { label: 'Answered by agent', cur: k.answered, prev: p?.answered, fmt: n },
+      { label: 'Unique callers answered', cur: k.uniqueAnswered, prev: p?.uniqueAnswered, fmt: n, indent: true },
+      { label: 'Answer rate', cur: k.answerRate, prev: p?.answerRate, fmt: pc, pts: true },
+      { label: 'Total missed calls', cur: k.missed, prev: p?.missed, fmt: n, good: false },
+      { label: 'Unique missed callers', cur: k.uniqueMissedCallers, prev: p?.uniqueMissedCallers, fmt: n, good: false, indent: true },
+      { label: 'Unique callers to call back', cur: k.pendingCallbacks, prev: p?.pendingCallbacks, fmt: n, good: false, indent: true },
+      { label: 'Total outbound calls', cur: k.outbound, prev: p?.outbound, fmt: n },
+      { label: 'Unique numbers dialled', cur: k.uniqueDialled, prev: p?.uniqueDialled, fmt: n, indent: true },
+      { label: 'Missed-call callbacks', cur: k.callbacks, prev: p?.callbacks, fmt: n, indent: true },
+      { label: 'Callbacks connected', cur: k.callbacksConnected, prev: p?.callbacksConnected, fmt: n, indent: true },
+      { label: 'New outbound', cur: k.newOut, prev: p?.newOut, fmt: n, indent: true },
+      { label: 'New outbound connected', cur: k.newOutConnected, prev: p?.newOutConnected, fmt: n, indent: true },
+      { label: 'Outbound connected', cur: k.outConnected, prev: p?.outConnected, fmt: n },
+      { label: 'Connect rate', cur: k.connectRate, prev: p?.connectRate, fmt: pc, pts: true },
+      { label: 'Total talk time', cur: k.talkSec, prev: p?.talkSec, fmt: fmtDuration },
+      { label: 'Avg talk per call', cur: k.avgTalkSec, prev: p?.avgTalkSec, fmt: fmtDuration },
+      { label: 'Unique people (in + out)', cur: k.uniqueCustomers, prev: p?.uniqueCustomers, fmt: n },
+      { label: 'Cost (BDT)', cur: k.cost, prev: p?.cost, fmt: fmtBDT, good: false },
     ];
+    return list;
   })();
+  const summaryRows = summarySpec.map((r) => ({
+    Metric: (r.indent ? '   ' : '') + r.label,
+    'This period': r.fmt(r.cur),
+    'Previous period': r.prev === undefined ? '' : r.fmt(r.prev),
+    Change:
+      r.prev === undefined ? '' : r.pts ? `${((r.cur - r.prev) * 100).toFixed(1)} pts` : (() => { const c = pctChange(r.cur, r.prev!); return c === null ? 'new' : `${(c * 100).toFixed(1)}%`; })(),
+  }));
 
   function exportExcel() {
     const sheets: Sheet[] = [];
@@ -117,13 +126,13 @@ export function Reports({ ctx }: { ctx: Ctx }) {
         rows: data.months.map((m, i) => {
           const pv = data.months[i - 1];
           return {
-            Month: fmtMonth(m.month) + (m.partial ? ' (partial)' : ''), 'Days with data': m.days, Inbound: m.inbound, Answered: m.answered, Missed: m.missed,
-            'Answer rate': +(m.answerRate * 100).toFixed(1), Outbound: m.outbound, 'Missed-call callbacks': m.callbacks, 'New outbound': m.newOut, Connected: m.outConnected, 'Talk (min)': Math.round(m.talkSec / 60),
+            Month: fmtMonth(m.month) + (m.partial ? ' (partial)' : ''), 'Days with data': m.days, 'Total inbound': m.inbound, 'Unique callers': m.uniqueCallers, Answered: m.answered, 'Unique answered': m.uniqueAnswered, 'Total missed': m.missed, 'Unique missed callers': m.uniqueMissedCallers, 'Unique to call back': m.pendingCallbacks,
+            'Answer rate': +(m.answerRate * 100).toFixed(1), Outbound: m.outbound, 'Unique numbers dialled': m.uniqueDialled, 'Missed-call callbacks': m.callbacks, 'New outbound': m.newOut, Connected: m.outConnected, 'Talk (min)': Math.round(m.talkSec / 60),
             'Cost (BDT)': +m.cost.toFixed(2), 'Calls per day': +m.perDay.toFixed(1), 'Calls/day change %': pv ? +(((m.perDay - pv.perDay) / pv.perDay) * 100).toFixed(1) : '',
           };
         }),
       });
-    if (has('daily')) sheets.push({ name: 'Daily', rows: data.days.map((d) => ({ Date: d.day, Inbound: d.inbound, Answered: d.answered, Missed: d.missed, Outbound: d.outbound, 'Outbound connected': d.outConnected })) });
+    if (has('daily')) sheets.push({ name: 'Daily', rows: data.days.map((d) => ({ Date: d.day, 'Total inbound': d.inbound, 'Unique callers': d.uniqueCallers, Answered: d.answered, 'Total missed': d.missed, 'Unique missed callers': d.uniqueMissedCallers, 'Unique to call back': d.pendingCallbacks, Outbound: d.outbound, 'Outbound connected': d.outConnected })) });
     if (has('agents'))
       sheets.push({
         name: 'Agents',
@@ -145,8 +154,7 @@ export function Reports({ ctx }: { ctx: Ctx }) {
   };
 
   const toggle = (id: SectionId) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const { k } = data;
-
+  
   return (
     <>
       <div className="page-head no-print">
@@ -198,26 +206,14 @@ export function Reports({ ctx }: { ctx: Ctx }) {
               <table>
                 <thead><tr><th>Metric</th><th className="num">This period</th><th className="num">Previous</th><th className="num">Change</th></tr></thead>
                 <tbody>
-                  {summaryRows.map((r, i) => {
-                    const pairs: [number, number | undefined, boolean, boolean][] = [
-                      [k.inbound, data.p?.inbound, true, false], [k.answered, data.p?.answered, true, false], [k.missed, data.p?.missed, false, false],
-                      [k.answerRate, data.p?.answerRate, true, true], [k.pendingCallbacks, data.p?.pendingCallbacks, false, false], [k.outbound, data.p?.outbound, true, false],
-                      [k.outConnected, data.p?.outConnected, true, false],
-                      [k.callbacks, data.p?.callbacks, true, false], [k.callbacksConnected, data.p?.callbacksConnected, true, false],
-                      [k.newOut, data.p?.newOut, true, false], [k.newOutConnected, data.p?.newOutConnected, true, false],
-                      [k.connectRate, data.p?.connectRate, true, true], [k.talkSec, data.p?.talkSec, true, false],
-                      [k.avgTalkSec, data.p?.avgTalkSec, true, false], [k.uniqueCustomers, data.p?.uniqueCustomers, true, false], [k.cost, data.p?.cost, false, false],
-                    ];
-                    const [c, pv, good, pts] = pairs[i];
-                    return (
-                      <tr key={r.Metric}>
-                        <td>{r.Metric}</td>
-                        <td className="num"><b>{r.Metric.startsWith('Cost') ? fmtBDT(c) : r['This period']}</b></td>
-                        <td className="num muted">{pv === undefined ? '–' : r.Metric.startsWith('Cost') ? fmtBDT(pv) : r['Previous period']}</td>
-                        <td className="num">{pv === undefined ? '–' : <Delta cur={c} prev={pv} higherIsBetter={good} points={pts} />}</td>
-                      </tr>
-                    );
-                  })}
+                  {summarySpec.map((r) => (
+                    <tr key={r.label}>
+                      <td style={r.indent ? { paddingLeft: 26, color: 'var(--text-2)' } : undefined}>{r.label}</td>
+                      <td className="num"><b>{r.fmt(r.cur)}</b></td>
+                      <td className="num muted">{r.prev === undefined ? '–' : r.fmt(r.prev)}</td>
+                      <td className="num">{r.prev === undefined ? '–' : <Delta cur={r.cur} prev={r.prev} higherIsBetter={r.good ?? true} points={r.pts} />}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -226,7 +222,9 @@ export function Reports({ ctx }: { ctx: Ctx }) {
 
         {has('monthly') && (
           <Card title="Monthly trend" subtitle="Months inside the selected period">
-            <MonthTable months={data.months} />
+            <MonthTable months={data.months} kind="inbound" />
+            <div style={{ height: 14 }} />
+            <MonthTable months={data.months} kind="outbound" />
           </Card>
         )}
 
@@ -234,10 +232,10 @@ export function Reports({ ctx }: { ctx: Ctx }) {
           <Card title="Daily breakdown">
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Date</th><th className="num">Inbound</th><th className="num">Answered</th><th className="num">Missed</th><th className="num">Outbound</th><th className="num">Connected</th></tr></thead>
+                <thead><tr><th>Date</th><th className="num">Total inbound</th><th className="num">Unique callers</th><th className="num">Answered</th><th className="num">Total missed</th><th className="num">Unique missed</th><th className="num">To call back</th><th className="num">Outbound</th><th className="num">Connected</th></tr></thead>
                 <tbody>
                   {data.days.map((d) => (
-                    <tr key={d.day}><td>{fmtDay(d.day)}</td><td className="num">{d.inbound}</td><td className="num">{d.answered}</td><td className="num">{d.missed}</td><td className="num">{d.outbound}</td><td className="num">{d.outConnected}</td></tr>
+                    <tr key={d.day}><td>{fmtDay(d.day)}</td><td className="num">{d.inbound}</td><td className="num">{d.uniqueCallers}</td><td className="num">{d.answered}</td><td className="num">{d.missed}</td><td className="num">{d.uniqueMissedCallers}</td><td className="num">{d.pendingCallbacks}</td><td className="num">{d.outbound}</td><td className="num">{d.outConnected}</td></tr>
                   ))}
                 </tbody>
               </table>

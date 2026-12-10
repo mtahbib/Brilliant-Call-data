@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Ctx } from '../lib/context';
-import { pendingCallbacks } from '../lib/analytics';
+import { kpis, pendingCallbacks } from '../lib/analytics';
 import type { Call } from '../lib/types';
 import { fmtDateTime, fmtDuration, fmtInt, fmtPct } from '../lib/format';
 import { FilterBar } from '../components/FilterBar';
@@ -12,6 +12,7 @@ import { Icon } from '../components/Icons';
 export function Callbacks({ ctx }: { ctx: Ctx }) {
   const missed = useMemo(() => ctx.filtered.filter((c) => c.direction === 'inbound' && !c.connected), [ctx.filtered]);
   const pending = useMemo(() => pendingCallbacks(ctx.filtered), [ctx.filtered]);
+  const k = useMemo(() => kpis(ctx.filtered), [ctx.filtered]);
   const calledBack = missed.filter((c) => c.callback?.state === 'called-back');
   const returned = missed.filter((c) => c.callback?.state === 'returned');
   const delays = calledBack.map((c) => c.callback!.delayMin!).sort((a, b) => a - b);
@@ -53,14 +54,15 @@ export function Callbacks({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <FilterBar ctx={ctx} />
-      <div className="grid kpis" style={{ marginBottom: 14 }}>
-        <Kpi label="Missed inbound calls" value={fmtInt(missed.length)} accent="var(--brand-red)" />
+      <div className="grid kpis kpis-5" style={{ marginBottom: 14 }}>
+        <Kpi label="Total missed calls" value={fmtInt(missed.length)} accent="var(--brand-red)" sub="every unanswered inbound call" />
+        <Kpi label="Unique missed callers" value={fmtInt(k.uniqueMissedCallers)} accent="var(--brand-red)" sub={missed.length ? `${(missed.length / Math.max(1, k.uniqueMissedCallers)).toFixed(1)} missed calls per caller` : undefined} />
+        <Kpi label="Unique callers to call back" value={fmtInt(pending.length)} accent="var(--brand-orange)" sub="no callback and no later answered call" />
         <Kpi label="Followed up" value={fmtPct(missed.length ? followed / missed.length : 0)} sub={`${fmtInt(calledBack.length)} called back · ${fmtInt(returned.length)} called again`} />
         <Kpi label="Median callback time" value={delays.length ? fmtDelay(median) : '–'} accent="var(--brand-yellow)" />
-        <Kpi label="Callers still waiting" value={fmtInt(pending.length)} sub="no callback, no later answered call" accent="var(--brand-orange)" />
       </div>
       <Card
-        title="Callback to-do list"
+        title={`Callback to-do list: ${fmtInt(pending.length)} unique callers`}
         subtitle="One row per caller. They will drop off this list when we call them or they get through."
         actions={<button className="btn primary" onClick={exportList}><Icon.download /> Export list</button>}
       >

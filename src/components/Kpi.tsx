@@ -14,6 +14,9 @@ interface Props {
   sub?: ReactNode;
   accent?: string;
   compareLabel?: string;
+  /** second headline figure shown beside the total, e.g. unique callers */
+  unique?: number;
+  uniqueLabel?: string;
 }
 
 export function Delta({ cur, prev, higherIsBetter = true, points }: { cur: number; prev: number; higherIsBetter?: boolean; points?: boolean }) {
@@ -31,11 +34,19 @@ export function Delta({ cur, prev, higherIsBetter = true, points }: { cur: numbe
   );
 }
 
-export function Kpi({ label, value, cur, prev, higherIsBetter = true, points, sub, accent, compareLabel }: Props) {
+export function Kpi({ label, value, cur, prev, higherIsBetter = true, points, sub, accent, compareLabel, unique, uniqueLabel = 'unique' }: Props) {
   return (
     <div className="card kpi" style={accent ? ({ ['--accent' as string]: accent } as React.CSSProperties) : undefined}>
       <div className="label">{label}</div>
-      <div className="value">{value}</div>
+      <div className="value">
+        {value}
+        {unique !== undefined && (
+          <span className="uniq">
+            <b>{unique.toLocaleString('en-US')}</b>
+            {uniqueLabel}
+          </span>
+        )}
+      </div>
       <div className="sub">
         {cur !== undefined && prev !== undefined && prev !== null && (
           <>

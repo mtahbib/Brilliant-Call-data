@@ -219,8 +219,17 @@ export interface Kpis {
   answered: number;
   missed: number;
   answerRate: number;
+  /** distinct numbers that called in */
+  uniqueCallers: number;
+  /** distinct numbers that reached an agent */
+  uniqueAnswered: number;
+  /** distinct numbers with at least one missed call */
+  uniqueMissedCallers: number;
+  /** distinct numbers with a missed call nobody has followed up yet (subset of uniqueMissedCallers) */
   pendingCallbacks: number;
   outbound: number;
+  /** distinct numbers dialled */
+  uniqueDialled: number;
   outConnected: number;
   connectRate: number;
   callbacks: number;
@@ -237,6 +246,7 @@ export function kpis(calls: Call[]): Kpis {
   let inbound = 0, answered = 0, outbound = 0, outConnected = 0, callbacks = 0, callbacksConnected = 0, talkSec = 0, cost = 0, connectedCount = 0;
   const customers = new Set<string>();
   const pendingSet = new Set<string>();
+  const inSet = new Set<string>(), ansSet = new Set<string>(), missSet = new Set<string>(), outSet = new Set<string>();
   for (const c of calls) {
     customers.add(c.customerKey);
     cost += c.amount;
@@ -246,10 +256,17 @@ export function kpis(calls: Call[]): Kpis {
     }
     if (c.direction === 'inbound') {
       inbound++;
-      if (c.connected) answered++;
-      else if (c.callback?.state === 'pending') pendingSet.add(c.customerKey);
+      inSet.add(c.customerKey);
+      if (c.connected) {
+        answered++;
+        ansSet.add(c.customerKey);
+      } else {
+        missSet.add(c.customerKey);
+        if (c.callback?.state === 'pending') pendingSet.add(c.customerKey);
+      }
     } else {
       outbound++;
+      outSet.add(c.customerKey);
       if (c.connected) outConnected++;
       if (c.outType === 'callback') {
         callbacks++;
@@ -263,7 +280,11 @@ export function kpis(calls: Call[]): Kpis {
     answered,
     missed: inbound - answered,
     answerRate: inbound ? answered / inbound : 0,
+    uniqueCallers: inSet.size,
+    uniqueAnswered: ansSet.size,
+    uniqueMissedCallers: missSet.size,
     pendingCallbacks: pendingSet.size,
+    uniqueDialled: outSet.size,
     outbound,
     outConnected,
     connectRate: outbound ? outConnected / outbound : 0,
@@ -324,14 +345,14 @@ export function monthly(calls: Call[], dataEnd: number): MonthRow[] {
 
 export function daily(calls: Call[], from: number, to: number) {
   const g = groupBy(calls, (c) => dayKey(c.start));
-  const out: { day: string; inbound: number; answered: number; missed: number; outbound: number; outConnected: number }[] = [];
+  const out: { day: string; inbound: number; uniqueCallers: number; answered: number; missed: number; uniqueMissedCallers: number; pendingCallbacks: number; outbound: number; outConnected: number }[] = [];
   const d = new Date(from);
   d.setHours(0, 0, 0, 0);
   while (d.getTime() < to) {
     const k = dayKey(d.getTime());
     const cs = g.get(k) ?? [];
     const k2 = kpis(cs);
-    out.push({ day: k, inbound: k2.inbound, answered: k2.answered, missed: k2.missed, outbound: k2.outbound, outConnected: k2.outConnected });
+    out.push({ day: k, inbound: k2.inbound, uniqueCallers: k2.uniqueCallers, answered: k2.answered, missed: k2.missed, uniqueMissedCallers: k2.uniqueMissedCallers, pendingCallbacks: k2.pendingCallbacks, outbound: k2.outbound, outConnected: k2.outConnected });
     d.setDate(d.getDate() + 1);
   }
   return out;
@@ -445,7 +466,7 @@ export function insights(cur: Kpis, prev: Kpis | null, hm: number[][], agents: A
     if (Math.abs(d) >= 0.01)
       out.push(`Answer rate ${d > 0 ? 'improved' : 'dropped'} by ${Math.abs(Math.round(d * 100))} pts to ${Math.round(cur.answerRate * 100)}%.`);
   }
-  if (cur.pendingCallbacks) out.push(`${cur.pendingCallbacks} callers with a missed call have had no callback yet — see the Callbacks list.`);
+  if (cur.pendingCallbacks) out.push(`${cur.pendingCallbacks} unique callers with a missed call have had no callback yet (${cur.missed} missed calls from ${cur.uniqueMissedCallers} unique callers in total).`);
   let best = { v: 0, d: 0, h: 0 };
   hm.forEach((row, d) => row.forEach((v, h) => v > best.v && (best = { v, d, h })));
   if (best.v) out.push(`Busiest slot: ${WEEKDAYS[best.d]} around ${fmtHour(best.h)} (${best.v} calls).`);

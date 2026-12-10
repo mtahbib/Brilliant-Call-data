@@ -32,16 +32,22 @@ export function Trends({ ctx }: { ctx: Ctx }) {
       {cur && (
         <div className="grid kpis" style={{ marginBottom: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
           <Kpi label={`Calls per day · ${fmtMonth(cur.month)}`} value={cur.perDay.toFixed(1)} cur={cur.perDay} prev={prev?.perDay} compareLabel={prev ? `vs ${fmtMonth(prev.month)}` : undefined} />
-          <Kpi label="Inbound calls" value={fmtInt(cur.inbound)} sub={cur.partial ? `${cur.days} days so far` : undefined} accent="var(--s2)" />
+          <Kpi label="Inbound calls" value={fmtInt(cur.inbound)} unique={cur.uniqueCallers} uniqueLabel="unique" sub={cur.partial ? `${cur.days} days so far` : undefined} accent="var(--s2)" />
+          <Kpi label="Missed calls" value={fmtInt(cur.missed)} unique={cur.uniqueMissedCallers} uniqueLabel="unique" sub={`${fmtInt(cur.pendingCallbacks)} to call back`} accent="var(--brand-red)" />
           <Kpi label="Answer rate" value={fmtPct(cur.answerRate)} cur={cur.answerRate} prev={prev?.answerRate} points compareLabel={prev ? `vs ${fmtMonth(prev.month)}` : undefined} />
           <Kpi label="Outbound connect rate" value={fmtPct(cur.connectRate)} cur={cur.connectRate} prev={prev?.connectRate} points compareLabel={prev ? `vs ${fmtMonth(prev.month)}` : undefined} />
           <Kpi label="Avg talk per call" value={fmtDuration(cur.avgTalkSec)} cur={cur.avgTalkSec} prev={prev?.avgTalkSec} compareLabel={prev ? `vs ${fmtMonth(prev.month)}` : undefined} accent="var(--brand-yellow)" />
         </div>
       )}
 
-      <Card title="Month by month" subtitle="Arrows compare each month with the one before (green = better, red = worse)" className="" >
-        <MonthTable months={months} />
-      </Card>
+      <div className="stack">
+        <Card title="Inbound by month" subtitle="Total calls and unique callers. Arrows compare with the month before (green = better, red = worse). 'To call back' = unique callers from that month still waiting.">
+          <MonthTable months={months} kind="inbound" />
+        </Card>
+        <Card title="Outbound by month">
+          <MonthTable months={months} kind="outbound" />
+        </Card>
+      </div>
 
       <div className="grid cols-2" style={{ margin: '14px 0' }}>
         <Card title="Inbound calls per month" subtitle="Answered + missed · * partial month">
@@ -63,55 +69,66 @@ export function Trends({ ctx }: { ctx: Ctx }) {
   );
 }
 
-export function MonthTable({ months }: { months: (MonthRow & { perDay: number })[] }) {
+type MonthWithRate = MonthRow & { perDay: number };
+
+/**
+ * Month-by-month table. `kind` picks the inbound view (totals + unique callers + callbacks needed)
+ * or the outbound view. Volume arrows compare per day when either month is partial.
+ */
+export function MonthTable({ months, kind }: { months: MonthWithRate[]; kind: 'inbound' | 'outbound' }) {
+  const head = (labels: string[]) => labels.map((l, i) => <th key={l} className={i ? 'num' : ''}>{l}</th>);
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Month</th>
-            <th className="num">Days</th>
-            <th className="num">Inbound</th>
-            <th className="num">Answered</th>
-            <th className="num">Answer rate</th>
-            <th className="num">Missed</th>
-            <th className="num">Outbound</th>
-            <th className="num">Callbacks</th>
-            <th className="num">New out</th>
-            <th className="num">Connected</th>
-            <th className="num">Talk time</th>
-            <th className="num">Cost</th>
-            <th className="num">Calls / day</th>
+            {kind === 'inbound'
+              ? head(['Month', 'Days', 'Total calls', 'Unique callers', 'Answered', 'Answer rate', 'Missed calls', 'Unique missed', 'To call back', 'Calls / day'])
+              : head(['Month', 'Outbound', 'Unique numbers', 'Callbacks', 'New', 'Connected', 'Connect rate', 'Talk time', 'Cost'])}
           </tr>
         </thead>
         <tbody>
           {months.map((m, i) => {
             const pv = months[i - 1];
-            // partial months: compare volumes per day, otherwise raw totals
-            const fair = (a: number, b: number) => (m.partial || pv?.partial ? [a / m.days, b / pv!.days] : [a, b]);
-            const D = ({ a, b, good = true }: { a: number; b?: number; good?: boolean }) => {
-              if (!pv || b === undefined) return null;
-              const [x, y] = fair(a, b);
-              return <> <Delta cur={x} prev={y} higherIsBetter={good} /></>;
-            };
-            return (
+            const fair = m.partial || pv?.partial;
+            // a count with its change vs the previous month
+            const N = (cur: number, prev: number | undefined, good = true) => (
+              <>
+                {fmtInt(cur)}
+                {pv && prev !== undefined && <> <Delta cur={fair ? cur / m.days : cur} prev={fair ? prev / pv.days : prev} higherIsBetter={good} /></>}
+              </>
+            );
+            const R = (cur: number, prev: number | undefined) => <>{fmtPct(cur)}{pv && prev !== undefined && <> <Delta cur={cur} prev={prev} points /></>}</>;
+            const month = (
+              <td>
+                <b>{fmtMonth(m.month)}</b>
+                {m.partial && <span className="tag-partial" title="Not a full month of data: changes compared per day">partial</span>}
+              </td>
+            );
+            return kind === 'inbound' ? (
               <tr key={m.month}>
-                <td>
-                  <b>{fmtMonth(m.month)}</b>
-                  {m.partial && <span className="tag-partial" title="Not a full month of data: changes compared per day">partial</span>}
-                </td>
+                {month}
                 <td className="num">{m.days}</td>
-                <td className="num">{fmtInt(m.inbound)}<D a={m.inbound} b={pv?.inbound} /></td>
-                <td className="num">{fmtInt(m.answered)}<D a={m.answered} b={pv?.answered} /></td>
-                <td className="num">{fmtPct(m.answerRate)}{pv && <> <Delta cur={m.answerRate} prev={pv.answerRate} points /></>}</td>
-                <td className="num">{fmtInt(m.missed)}<D a={m.missed} b={pv?.missed} good={false} /></td>
-                <td className="num">{fmtInt(m.outbound)}<D a={m.outbound} b={pv?.outbound} /></td>
+                <td className="num">{N(m.inbound, pv?.inbound)}</td>
+                <td className="num">{N(m.uniqueCallers, pv?.uniqueCallers)}</td>
+                <td className="num">{N(m.answered, pv?.answered)}</td>
+                <td className="num">{R(m.answerRate, pv?.answerRate)}</td>
+                <td className="num">{N(m.missed, pv?.missed, false)}</td>
+                <td className="num">{N(m.uniqueMissedCallers, pv?.uniqueMissedCallers, false)}</td>
+                <td className="num">{fmtInt(m.pendingCallbacks)}</td>
+                <td className="num">{m.perDay.toFixed(1)}{pv && <> <Delta cur={m.perDay} prev={pv.perDay} /></>}</td>
+              </tr>
+            ) : (
+              <tr key={m.month}>
+                {month}
+                <td className="num">{N(m.outbound, pv?.outbound)}</td>
+                <td className="num">{N(m.uniqueDialled, pv?.uniqueDialled)}</td>
                 <td className="num">{fmtInt(m.callbacks)}</td>
                 <td className="num">{fmtInt(m.newOut)}</td>
-                <td className="num">{fmtInt(m.outConnected)}<D a={m.outConnected} b={pv?.outConnected} /></td>
+                <td className="num">{N(m.outConnected, pv?.outConnected)}</td>
+                <td className="num">{R(m.connectRate, pv?.connectRate)}</td>
                 <td className="num">{fmtDuration(m.talkSec)}</td>
                 <td className="num">{fmtBDT(m.cost)}</td>
-                <td className="num">{m.perDay.toFixed(1)}{pv && <> <Delta cur={m.perDay} prev={(pv as typeof m).perDay} /></>}</td>
               </tr>
             );
           })}

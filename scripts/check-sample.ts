@@ -69,6 +69,9 @@ check('Pending-callback list = "callers awaiting callback" KPI', pendingCallback
   const orphan = calls.filter((c) => c.callback?.state === 'called-back' && !cbOut.some((o) => o.customerKey === c.customerKey && o.start > c.start));
   check('Missed-call status and outbound callback labels agree', orphan.length === 0, `${orphan.length} mismatches`);
 }
+check('Unique callers ≤ inbound calls; unique missed ≤ missed calls', k.uniqueCallers <= k.inbound && k.uniqueMissedCallers <= k.missed);
+check('Need-callback callers ≤ unique missed callers', k.pendingCallbacks <= k.uniqueMissedCallers);
+check('Unique callers = distinct numbers on inbound calls', k.uniqueCallers === new Set(calls.filter((c) => c.direction === 'inbound').map((c) => c.customerKey)).size);
 const rates = new Set(byKind('outbound').filter((r) => r.amount > 0 && r.durationSec > 0).map((r) => (r.amount / r.durationSec * 60).toFixed(3)));
 console.log(`INFO  Per-minute rates seen in the file: ${[...rates].map((x) => `৳${x}`).join(', ')}`);
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed');

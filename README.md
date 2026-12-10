@@ -2,7 +2,7 @@
 
 Upload a call report from the PBX (Excel or CSV) to get a dashboard, monthly trends, agent performance, a missed-call/callback list and downloadable reports.
 
-Everything runs in the browser. Uploaded data is stored in the browser's IndexedDB and is never sent to a server.
+Everything runs in the browser. How each number is calculated: see [REPORT.md](REPORT.md). Uploaded data is stored in the browser's IndexedDB and is never sent to a server.
 
 ## Run
 
@@ -10,7 +10,7 @@ Everything runs in the browser. Uploaded data is stored in the browser's Indexed
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # static site in dist/, can be hosted anywhere (Netlify, Vercel, IIS, nginx…)
-npm run check    # prints the headline numbers for sample-data/ in the terminal
+npm run check    # reconciles every number against the raw file (see REPORT.md §11)
 ```
 
 ## How the data is read

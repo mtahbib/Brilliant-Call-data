@@ -44,11 +44,11 @@ export function Dashboard({ ctx }: { ctx: Ctx }) {
       )}
 
       <div className="grid kpis" style={{ marginBottom: 14 }}>
-        <Kpi label="Inbound calls" value={fmtInt(k.inbound)} cur={k.inbound} prev={p?.inbound} compareLabel={cmp} accent="var(--s2)" />
-        <Kpi label="Answered by agent" value={fmtInt(k.answered)} cur={k.answered} prev={p?.answered} compareLabel={cmp} />
-        <Kpi label="Missed inbound" value={fmtInt(k.missed)} cur={k.missed} prev={p?.missed} higherIsBetter={false} compareLabel={cmp} accent="var(--brand-red)" />
-        <Kpi label="Answer rate" value={fmtPct(k.answerRate)} cur={k.answerRate} prev={p?.answerRate} points compareLabel={cmp} />
-        <Kpi label="Outbound calls" value={fmtInt(k.outbound)} cur={k.outbound} prev={p?.outbound} sub={`${fmtInt(k.callbacks)} callbacks · ${fmtInt(k.newOut)} new`} />
+        <Kpi label="Total inbound calls" value={fmtInt(k.inbound)} unique={k.uniqueCallers} uniqueLabel="unique callers" cur={k.inbound} prev={p?.inbound} compareLabel={cmp} accent="var(--s2)" />
+        <Kpi label="Answered by agent" value={fmtInt(k.answered)} unique={k.uniqueAnswered} uniqueLabel="unique callers" cur={k.answered} prev={p?.answered} sub={`${fmtPct(k.answerRate)} answer rate`} />
+        <Kpi label="Total missed calls" value={fmtInt(k.missed)} unique={k.uniqueMissedCallers} uniqueLabel="unique callers" cur={k.missed} prev={p?.missed} higherIsBetter={false} compareLabel={cmp} accent="var(--brand-red)" />
+        <Kpi label="Unique callers to call back" value={fmtInt(k.pendingCallbacks)} cur={k.pendingCallbacks} prev={p?.pendingCallbacks} higherIsBetter={false} sub={`of ${fmtInt(k.uniqueMissedCallers)} unique missed callers`} accent="var(--brand-orange)" />
+        <Kpi label="Total outbound calls" value={fmtInt(k.outbound)} unique={k.uniqueDialled} uniqueLabel="unique numbers" cur={k.outbound} prev={p?.outbound} sub={`${fmtInt(k.callbacks)} callbacks · ${fmtInt(k.newOut)} new`} />
         <Kpi label="Outbound connected" value={fmtInt(k.outConnected)} cur={k.outConnected} prev={p?.outConnected} sub={`${fmtPct(k.connectRate)} connect rate`} compareLabel={cmp} />
         <Kpi label="Total talk time" value={fmtDuration(k.talkSec)} cur={k.talkSec} prev={p?.talkSec} sub={`avg ${fmtDuration(k.avgTalkSec)} / call`} accent="var(--brand-yellow)" />
         <Kpi label="Call cost" value={fmtBDT(k.cost)} cur={k.cost} prev={p?.cost} higherIsBetter={false} compareLabel={cmp} accent="var(--brand-orange)" />
@@ -85,7 +85,7 @@ export function Dashboard({ ctx }: { ctx: Ctx }) {
           </div>
           {k.pendingCallbacks > 0 && (
             <button className="btn primary" style={{ marginTop: 18, width: '100%', justifyContent: 'center' }} onClick={() => go('callbacks')}>
-              {k.pendingCallbacks} callers still need a callback →
+              {k.pendingCallbacks} unique callers still need a callback →
             </button>
           )}
         </Card>
