@@ -1,0 +1,75 @@
+// Reconciliation check: every number the app shows must trace back to the raw file.
+// Usage: npm run check [path-to-file.csv|xlsx]
+// Prints the headline numbers, then PASS/FAIL for each consistency rule. Exits 1 on any FAIL.
+import { readFileSync } from 'node:fs';
+import * as XLSX from 'xlsx';
+import { parseWorkbook } from '../src/lib/parse';
+import {
+  buildCalls, kpis, monthly, daily, agentTable, operatorTable, pendingCallbacks, heatmap,
+} from '../src/lib/analytics';
+
+const file = process.argv[2] ?? 'sample-data/CDR_Report_20261210105418.csv';
+const wb = /\.(csv|txt)$/i.test(file)
+  ? XLSX.read(readFileSync(file, 'utf8'), { type: 'string', raw: true })
+  : XLSX.read(readFileSync(file), { type: 'buffer', cellDates: true });
+const { rows, skipped } = parseWorkbook(wb);
+const calls = buildCalls(rows);
+const k = kpis(calls);
+const end = calls.reduce((m, c) => Math.max(m, c.start), 0);
+const start = calls.reduce((m, c) => Math.min(m, c.start), Infinity);
+
+const round = (n: number) => Math.round(n * 100000) / 100000;
+const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
+const byKind = (kind: string) => rows.filter((r) => r.kind === kind);
+
+console.log(`\nFile: ${file}`);
+console.log(`Rows read: ${rows.length}  (unreadable: ${skipped})`);
+console.table(Object.fromEntries(['inbound', 'ivr', 'network', 'internal', 'outbound', 'other'].map((kd) => [kd, byKind(kd).length])));
+console.log('Calls:', calls.length);
+console.log({ ...k, answerRate: +k.answerRate.toFixed(4), connectRate: +k.connectRate.toFixed(4), cost: round(k.cost), avgTalkSec: +k.avgTalkSec.toFixed(1) });
+
+const months = monthly(calls, end);
+console.table(months.map((m) => ({
+  month: m.month, days: m.days, partial: m.partial, inbound: m.inbound, answered: m.answered, missed: m.missed,
+  answerRate: +(m.answerRate * 100).toFixed(1), outbound: m.outbound, callbacks: m.callbacks, newOut: m.newOut,
+  outConnected: m.outConnected, talkMin: Math.round(m.talkSec / 60), cost: +m.cost.toFixed(2),
+})));
+const agents = agentTable(calls);
+console.table(agents.map((a) => ({ agent: a.agent, inAns: a.inboundAnswered, out: a.outbound, cb: a.callbacks, new: a.newOut, outConn: a.outConnected, talkMin: Math.round(a.talkSec / 60), cost: +a.cost.toFixed(2) })));
+const ops = operatorTable(calls);
+console.table(ops.map((o) => ({ operator: o.operator, calls: o.calls, inbound: o.inbound, outbound: o.outbound, connected: o.connected, cost: +o.cost.toFixed(2) })));
+
+/* ------------------------------------------------------------ checks */
+let failed = 0;
+const check = (name: string, ok: boolean, detail = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+console.log('\nReconciliation');
+const rawCost = round(sum(rows, (r) => r.amount));
+check('Every row is classified (no "other")', byKind('other').length === 0, `${byKind('other').length} unclassified`);
+check('Cost = sum of "Amount, BDT" in the file', round(k.cost) === rawCost, `app ${round(k.cost)} vs file ${rawCost}`);
+check('Only call rows carry a charge (IVR/ring legs are ৳0)', sum([...byKind('ivr'), ...byKind('network'), ...byKind('internal')], (r) => r.amount) === 0);
+check('Inbound calls = "Incoming from Anywhere" rows', k.inbound === byKind('inbound').length, `${k.inbound}`);
+check('Outbound calls = outbound rows', k.outbound === byKind('outbound').length, `${k.outbound}`);
+check('Answered + missed = inbound', k.answered + k.missed === k.inbound);
+check('Callbacks + new outbound = outbound', k.callbacks + k.newOut === k.outbound);
+check('Outbound connected = outbound rows with charged time > 0', k.outConnected === byKind('outbound').filter((r) => r.durationSec > 0).length);
+check('Monthly totals add up to the overall total', sum(months, (m) => m.total) === k.total && round(sum(months, (m) => m.cost)) === round(k.cost));
+check('Daily totals add up', sum(daily(calls, start, end + 86400000), (d) => d.inbound + d.outbound) === k.total);
+check('Agent table: inbound answered adds up', sum(agents, (a) => a.inboundAnswered) === k.answered);
+check('Agent table: outbound adds up', sum(agents, (a) => a.outbound) === k.outbound);
+check('Agent table: cost adds up', round(sum(agents, (a) => a.cost)) === round(k.cost));
+check('Operator table: calls add up', sum(ops, (o) => o.calls) === k.total);
+check('Heatmap total = inbound calls', heatmap(calls.filter((c) => c.direction === 'inbound')).flat().reduce((a, b) => a + b, 0) === k.inbound);
+check('Pending-callback list = "callers awaiting callback" KPI', pendingCallbacks(calls).length === k.pendingCallbacks, `${k.pendingCallbacks}`);
+{
+  // every missed call marked "called back" must have an outbound call labelled "callback" to the same number
+  const cbOut = calls.filter((c) => c.direction === 'outbound' && c.outType === 'callback');
+  const orphan = calls.filter((c) => c.callback?.state === 'called-back' && !cbOut.some((o) => o.customerKey === c.customerKey && o.start > c.start));
+  check('Missed-call status and outbound callback labels agree', orphan.length === 0, `${orphan.length} mismatches`);
+}
+const rates = new Set(byKind('outbound').filter((r) => r.amount > 0 && r.durationSec > 0).map((r) => (r.amount / r.durationSec * 60).toFixed(3)));
+console.log(`INFO  Per-minute rates seen in the file: ${[...rates].map((x) => `৳${x}`).join(', ')}`);
+console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed');
+process.exit(failed ? 1 : 0);
