@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
 import { parseWorkbook, parseDate, parseDuration, classifyByShape, detectDateOrder } from '../src/lib/parse';
-import { weekStart, weekRange, previousRange } from '../src/lib/periods';
+import { weekStart, weekRange, previousRange, weekBlock, weeksCount } from '../src/lib/periods';
 import {
   buildCalls, kpis, monthly, daily, agentTable, operatorTable, pendingCallbacks, heatmap,
 } from '../src/lib/analytics';
@@ -81,6 +81,12 @@ check('Unique callers = distinct numbers on inbound calls', k.uniqueCallers === 
   check('Week: Sat 26 Dec 00:00:01 starts a new week', weekStart(t('2026-12-26T00:00:01')) === t('2026-12-26T00:00:00'));
   const w = weekRange(t('2026-12-19T00:00:00')), pw = previousRange('week', w);
   check('Week is 7 days; previous week = Sat 12 → Fri 18 Dec', w.to - w.from === 7 * 86400000 && pw.from === t('2026-12-12T00:00:00') && pw.to === w.from);
+  const two = weekBlock(t('2026-12-05T00:00:00'), 2), ptwo = previousRange('week', two);
+  check('2 weeks ending Fri 11 Dec = Sat 28 Nov 00:00 → Fri 11 Dec 23:59:59; compared with Sat 14 → Fri 27 Nov',
+    two.from === t('2026-11-28T00:00:00') && two.to === t('2026-12-12T00:00:00') && weeksCount(two) === 2 && ptwo.from === t('2026-11-14T00:00:00') && ptwo.to === two.from);
+  const three = weekBlock(t('2026-12-05T00:00:00'), 3), pthree = previousRange('week', three);
+  check('3 weeks ending Fri 11 Dec = Sat 21 Nov → Fri 11 Dec; compared with Sat 31 Oct → Fri 20 Nov; both start on Saturday',
+    three.from === t('2026-11-21T00:00:00') && weeksCount(three) === 3 && pthree.from === t('2026-10-31T00:00:00') && pthree.to === three.from && new Date(three.from).getDay() === 6 && new Date(pthree.from).getDay() === 6);
 }
 // Simple CDR exports (From, To, DateAndTime, CallDuration)
 check('mm/dd/yyyy detected and parsed (12/26/2026 12:17:32 PM)', detectDateOrder(['12/26/2026 12:17:32 PM', '12/05/2026 1:00:00 AM']) === 'mdy' && parseDate('12/26/2026 12:17:32 PM', 'mdy') === t2('2026-12-26T12:17:32'));

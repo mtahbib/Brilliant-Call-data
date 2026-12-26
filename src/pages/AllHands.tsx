@@ -28,14 +28,15 @@ function cells(r: AllHandsRow) {
   };
 }
 
-export function AllHandsCard({ rows, weekLabel, prevLabel }: { rows: AllHandsRow[]; weekLabel: string; prevLabel: string }) {
+export function AllHandsCard({ rows, weekLabel, prevLabel, curHead = 'This Week', prevHead = 'Previous Week' }: { rows: AllHandsRow[]; weekLabel: string; prevLabel: string; curHead?: string; prevHead?: string }) {
+  const HEADS = ['Metric', curHead, prevHead, 'Δ', 'Δ %', 'Trend'];
   const [copied, setCopied] = useState('');
-  const title = `Weekly Call Summary · ${weekLabel}`;
+  const title = `${curHead === 'This Week' ? 'Weekly' : curHead.replace('This ', '')} Call Summary · ${weekLabel}`;
 
   const html = () => {
     const th = `style="background:#${HEAD};color:#fff;font-weight:bold;padding:10px 16px;border:1px solid #fff;text-align:center;font-family:Calibri,Arial;font-size:16pt"`;
     const td = (i: number, extra = '') => `style="background:#${BAND[i % 2]};padding:10px 16px;border:1px solid #fff;text-align:center;font-family:Calibri,Arial;font-size:14pt;${extra}"`;
-    return `<table style="border-collapse:collapse"><tr>${['Metric', 'This Week', 'Previous Week', 'Δ', 'Δ %', 'Trend'].map((h) => `<th ${th}>${h}</th>`).join('')}</tr>${rows
+    return `<table style="border-collapse:collapse"><tr>${HEADS.map((h) => `<th ${th}>${h}</th>`).join('')}</tr>${rows
       .map((r, i) => {
         const c = cells(r);
         return `<tr><td ${td(i)}>${r.metric}</td><td ${td(i)}>${r.cur.toLocaleString('en-US')}</td><td ${td(i)}>${r.prev?.toLocaleString('en-US') ?? '–'}</td><td ${td(i)}>${c.delta}</td><td ${td(i, 'font-weight:bold')}>${c.pct}</td><td ${td(i)}>${c.trend}</td></tr>`;
@@ -43,7 +44,7 @@ export function AllHandsCard({ rows, weekLabel, prevLabel }: { rows: AllHandsRow
       .join('')}</table>`;
   };
   const text = () =>
-    [['Metric', 'This Week', 'Previous Week', 'Δ', 'Δ %', 'Trend'], ...rows.map((r) => { const c = cells(r); return [r.metric, String(r.cur), String(r.prev ?? '–'), c.delta, c.pct, c.trend]; })]
+    [HEADS, ...rows.map((r) => { const c = cells(r); return [r.metric, String(r.cur), String(r.prev ?? '–'), c.delta, c.pct, c.trend]; })]
       .map((l) => l.join('\t'))
       .join('\n');
 
@@ -65,7 +66,7 @@ export function AllHandsCard({ rows, weekLabel, prevLabel }: { rows: AllHandsRow
     const s = pptx.addSlide();
     s.addText(title, { x: 0.6, y: 0.4, w: 12.1, h: 0.7, fontFace: 'Calibri', fontSize: 28, bold: true, color: '1F2937' });
     s.addText(`Compared with ${prevLabel} · weeks run Saturday 12:00 AM to Friday 11:59 PM`, { x: 0.6, y: 1.05, w: 12.1, h: 0.4, fontFace: 'Calibri', fontSize: 14, color: '6B7280' });
-    const head = ['Metric', 'This Week', 'Previous Week', 'Δ', 'Δ %', 'Trend'].map((t) => ({
+    const head = HEADS.map((t) => ({
       text: t,
       options: { bold: true, color: 'FFFFFF', fill: { color: HEAD }, align: 'center' as const, valign: 'middle' as const, fontSize: 18 },
     }));
@@ -85,7 +86,7 @@ export function AllHandsCard({ rows, weekLabel, prevLabel }: { rows: AllHandsRow
       x: 0.6, y: 1.8, w: 12.1, colW: [3.3, 1.8, 2.2, 1.4, 1.9, 1.5], rowH: 0.75, fontFace: 'Calibri',
       border: { type: 'solid', pt: 1.5, color: 'FFFFFF' },
     });
-    await pptx.writeFile({ fileName: `All-Hands_weekly-calls_${weekLabel.replace(/[^\w]+/g, '-')}.pptx` });
+    await pptx.writeFile({ fileName: `All-Hands_calls_${weekLabel.replace(/[^\w]+/g, '-')}.pptx` });
   }
 
   return (
@@ -102,7 +103,7 @@ export function AllHandsCard({ rows, weekLabel, prevLabel }: { rows: AllHandsRow
       <div className="table-wrap">
         <table className="allhands">
           <thead>
-            <tr><th>Metric</th><th>This Week</th><th>Previous Week</th><th>Δ</th><th>Δ %</th><th>Trend</th></tr>
+            <tr>{HEADS.map((h) => <th key={h}>{h}</th>)}</tr>
           </thead>
           <tbody>
             {rows.map((r) => {

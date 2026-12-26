@@ -5,7 +5,7 @@ import {
   agentTable, daily, heatmap, kpis, monthly, operatorTable, pctChange, pendingCallbacks, topCustomers, UNATTRIBUTED, WEEKDAYS, fmtHour,
 } from '../lib/analytics';
 import { fmtBDT, fmtClock, fmtDate, fmtDateTime, fmtDay, fmtDuration, fmtInt, fmtMonth, fmtPct } from '../lib/format';
-import { PRESETS, presetRange, weekLabel } from '../lib/periods';
+import { PRESETS, presetRange, rangeLabel, weeksCount } from '../lib/periods';
 import { downloadXlsx, type Sheet } from '../lib/export';
 import { FilterBar } from '../components/FilterBar';
 import { Card } from '../components/Kpi';
@@ -111,8 +111,9 @@ export function Reports({ ctx }: { ctx: Ctx }) {
     return list;
   })();
   const isWeek = ctx.filters.preset === 'week';
-  const curHead = isWeek ? 'This week' : 'This period';
-  const prevHead = isWeek ? 'Previous week' : 'Previous period';
+  const nWeeks = isWeek ? weeksCount(range) : 0;
+  const curHead = !isWeek ? 'This period' : nWeeks === 1 ? 'This week' : `This ${nWeeks} weeks`;
+  const prevHead = !isWeek ? 'Previous period' : nWeeks === 1 ? 'Previous week' : `Previous ${nWeeks} weeks`;
   /** Δ (difference), Δ % and trend arrow for one summary row. Rates change in points, so they have no Δ %. */
   const change = (r: (typeof summarySpec)[number]) => {
     if (r.prev === undefined) return null;
@@ -150,7 +151,7 @@ export function Reports({ ctx }: { ctx: Ctx }) {
       sheets.push({
         name: 'Summary',
         rows: [
-          { Metric: 'Period', [curHead]: isWeek ? weekLabel(range.from) : periodLabel, [prevHead]: ctx.prevRange ? (isWeek ? weekLabel(ctx.prevRange.from) : `${fmtDate(ctx.prevRange.from)} – ${fmtDate(ctx.prevRange.to - 1)}`) : '', 'Δ': '', 'Δ %': '', Trend: filterNote },
+          { Metric: 'Period', [curHead]: isWeek ? rangeLabel(range) : periodLabel, [prevHead]: ctx.prevRange ? (isWeek ? rangeLabel(ctx.prevRange) : `${fmtDate(ctx.prevRange.from)} – ${fmtDate(ctx.prevRange.to - 1)}`) : '', 'Δ': '', 'Δ %': '', Trend: filterNote },
           ...(curCover || prevCover ? [{ Metric: 'Data coverage', [curHead]: curCover || 'full week', [prevHead]: prevCover || 'full week', 'Δ': '', 'Δ %': '', Trend: '' }] : []),
           ...summaryRows,
         ],
@@ -229,7 +230,7 @@ export function Reports({ ctx }: { ctx: Ctx }) {
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 18, fontWeight: 700 }}>Neeramoy · Call Report</div>
             <div className="muted" style={{ fontSize: 13 }}>
-              {isWeek ? <>Weekly report · {weekLabel(range.from)}</> : <>{PRESETS.find((p) => p.id === ctx.filters.preset)?.label} · {periodLabel}</>}{filterNote ? ` · ${filterNote}` : ''}
+              {isWeek ? <>{nWeeks === 1 ? 'Weekly' : `${nWeeks}-week`} report · {rangeLabel(range)}</> : <>{PRESETS.find((p) => p.id === ctx.filters.preset)?.label} · {periodLabel}</>}{filterNote ? ` · ${filterNote}` : ''}
             </div>
           </div>
           <div className="muted" style={{ fontSize: 12, textAlign: 'right' }}>Generated {fmtDateTime(Date.now())}<br />Brilliant Call Analyser</div>
@@ -237,8 +238,10 @@ export function Reports({ ctx }: { ctx: Ctx }) {
 
         {isWeek && (
           <AllHandsCard
-            weekLabel={weekLabel(range.from)}
-            prevLabel={ctx.prevRange ? weekLabel(ctx.prevRange.from) : 'previous week'}
+            curHead={nWeeks === 1 ? 'This Week' : `This ${nWeeks} Weeks`}
+            prevHead={nWeeks === 1 ? 'Previous Week' : `Previous ${nWeeks} Weeks`}
+            weekLabel={rangeLabel(range)}
+            prevLabel={ctx.prevRange ? rangeLabel(ctx.prevRange) : 'the weeks before'}
             rows={[
               { metric: 'Incoming Total Patient Call', cur: data.k.inbound, prev: data.p?.inbound },
               { metric: 'Outgoing Total Call', cur: data.k.outbound, prev: data.p?.outbound },
@@ -248,13 +251,13 @@ export function Reports({ ctx }: { ctx: Ctx }) {
 
         {has('summary') && (
           <Card
-            title={isWeek ? 'Weekly summary' : 'Summary'}
+            title={isWeek ? (nWeeks === 1 ? 'Weekly summary' : `${nWeeks}-week summary`) : 'Summary'}
             subtitle={
               ctx.prevRange && data.p
                 ? isWeek
-                  ? `${weekLabel(range.from)} compared with ${weekLabel(ctx.prevRange.from)} · weeks run Saturday 12:00 AM to Friday 11:59 PM`
+                  ? `${rangeLabel(range)} compared with ${rangeLabel(ctx.prevRange)} · weeks run Saturday 12:00 AM to Friday 11:59 PM`
                   : `Compared with ${fmtDate(ctx.prevRange.from)} – ${fmtDate(ctx.prevRange.to - 1)}`
-                : isWeek ? `${weekLabel(range.from)} · no data for the previous week` : undefined
+                : isWeek ? `${rangeLabel(range)} · no data for the weeks before` : undefined
             }
           >
             {(curCover || prevCover) && (

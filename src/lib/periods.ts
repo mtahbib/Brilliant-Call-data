@@ -38,6 +38,15 @@ export function weekStart(t: number): number {
   return addDays(d, -((d.getDay() + 1) % 7)).getTime(); // getDay(): Sat = 6 → 0 days back
 }
 export const weekRange = (from: number): Range => ({ from, to: addDays(new Date(from), 7).getTime() });
+/** n whole Sat–Fri weeks ending with the week that starts on lastWeekStart. */
+export const weekBlock = (lastWeekStart: number, n: number): Range => ({
+  from: addDays(new Date(lastWeekStart), -7 * (Math.max(1, n) - 1)).getTime(),
+  to: addDays(new Date(lastWeekStart), 7).getTime(),
+});
+/** How many Sat–Fri weeks a week range spans (1, 2, 3…). */
+export const weeksCount = (r: Range) => Math.max(1, Math.round((r.to - r.from) / (7 * 86400000)));
+/** Start of the last week in a week range. */
+export const lastWeekStart = (r: Range) => addDays(new Date(r.to), -7).getTime();
 
 export interface Week extends Range {
   label: string; // "Sat 19 Dec – Fri 25 Dec 2026"
@@ -48,6 +57,10 @@ const D = (t: number, year = false) => {
   const d = new Date(t);
   return `${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]}${year ? ` ${d.getFullYear()}` : ''}`;
 };
+/** "Sat 28 Nov – Fri 11 Dec 2026" for any Sat–Fri range (one or more weeks). */
+export function rangeLabel(r: Range): string {
+  return `${D(r.from)} – ${D(r.to - 1, true)}`;
+}
 export function weekLabel(from: number): string {
   const to = weekRange(from).to - 1;
   return `${D(from)} – ${D(to, true)}`;
@@ -99,7 +112,11 @@ export function presetRange(id: string, dataStart: number, dataEnd: number): Ran
  */
 export function previousRange(id: string, r: Range): Range {
   const f = new Date(r.from);
-  if (id === 'week') return { from: addDays(f, -7).getTime(), to: r.from }; // the Sat–Fri week before
+  if (id === 'week') {
+    // the same number of Sat–Fri weeks right before (1 week vs the week before, 2 weeks vs the 2 before…)
+    const days = Math.round((r.to - r.from) / 86400000);
+    return { from: addDays(f, -days).getTime(), to: r.from };
+  }
   if (id === 'this-month') {
     const days = Math.round((r.to - r.from) / 86400000);
     const from = new Date(f.getFullYear(), f.getMonth() - 1, 1);
@@ -123,7 +140,7 @@ export function comparisonLabel(id: string): string {
     case 'today':
       return 'vs previous day';
     case 'week':
-      return 'vs previous week (Sat–Fri)';
+      return 'vs the same number of weeks before (Sat–Fri)';
     case 'this-month':
       return 'vs same days last month';
     case 'last-month':
