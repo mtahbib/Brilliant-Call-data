@@ -15,6 +15,9 @@ if (!process.env.VERCEL && !process.argv.includes('--force')) {
 if (!existsSync('dist/index.html')) throw new Error('Run vite build first');
 
 const out = '.vercel/output';
+// Use the Node.js version Vercel builds with (Project → Settings → Node.js Version), so the
+// function runtime never points at a version Vercel has retired.
+const nodeMajor = process.versions.node.split('.')[0];
 rmSync(out, { recursive: true, force: true });
 cpSync('dist', `${out}/static`, { recursive: true });
 
@@ -25,13 +28,13 @@ await build({
   outfile: `${fn}/index.mjs`,
   bundle: true,
   platform: 'node',
-  target: 'node20',
+  target: `node${nodeMajor}`,
   format: 'esm',
   // CommonJS dependencies (xlsx) call require() for Node built-ins
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: 'warning',
 });
-writeFileSync(`${fn}/.vc-config.json`, JSON.stringify({ runtime: 'nodejs20.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60 }, null, 2));
+writeFileSync(`${fn}/.vc-config.json`, JSON.stringify({ runtime: `nodejs${nodeMajor}.x`, handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60 }, null, 2));
 writeFileSync(`${fn}/package.json`, JSON.stringify({ type: 'module' }));
 
 writeFileSync(
