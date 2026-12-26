@@ -44,3 +44,4 @@ export const fromInputDate = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d).getTime();
 };
+export const fmtTaka = (n: number) => `৳${Math.round(n).toLocaleString('en-US')}`;

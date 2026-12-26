@@ -301,8 +301,39 @@ Run it on every new type of export (`npm run check path/to/file.xlsx`) and after
 ### Change log
 | Date | Change |
 |---|---|
+| 26 Dec 2026 | Vercel deployment with the Doctors API as a serverless function (Build Output API, `scripts/vercel-output.mjs`), and a server-side password lock for the Doctors tab (`APP_PASSWORD`, signed HttpOnly cookie, 12 h). Doctor details export/import. The wallboard address moved out of the code into `WALLBOARD_URL`. |
+| 26 Dec 2026 | All-Hands slide (Reports, weekly mode only): "Incoming Total Patient Call" = total inbound calls, "Outgoing Total Call" = total outbound calls, with This Week / Previous Week / Δ / Δ % / Trend in PowerPoint's blue table style. "Copy for PowerPoint" pastes an editable table; "Download slide (.pptx)" builds one 16:9 slide ([AllHands.tsx](src/pages/AllHands.tsx), pptxgenjs). The default week is now the newest week whose Friday has already ended. |
+| 26 Dec 2026 | Weekly report: period "Week (Sat–Fri)" picked from a list of weeks (Saturday 12:00 AM → Friday 11:59:59 PM, 7 days), always compared with the Sat–Fri week before (`weekStart`, `previousRange('week')` in periods.ts). Summary shows This week / Previous week / Δ / Δ % / Trend on screen and in Excel; a warning appears when either week is not fully covered by the data. Quick report "Weekly report (Sat–Fri)" replaces "Last 7 days". |
+| 26 Dec 2026 | Simple CDR exports (From, To, DateAndTime, CallDuration) supported: one row per call, direction from who called whom (extension → number = outbound, number → extension = answered inbound, number → number = inbound to the line, missed without talk time); mm/dd/yyyy dates detected per file; "129 sec" / "Missed Call" durations; cost shown as "–" when the file has no Amount column. |
+| 26 Dec 2026 | Honorarium sheet in payroll-sheet layout; whole-hour rounding; ± corrections; payment details stored in `DOCTORS/profiles.json`. |
+| 26 Dec 2026 | Doctors tab: live wallboard sync, honorarium sheet, alerts, per-doctor page, `npm run check:doctors`. |
 | 10 Dec 2026 | Total + unique breakdown everywhere: unique callers, unique answered, unique missed callers, unique callers to call back, unique numbers dialled (KPIs, monthly/daily tables, report summary, Excel). Report summary now built from one list (`summarySpec`) so screen and Excel can't drift. |
 | 10 Dec 2026 | Outbound no longer requires a Country (+17 calls, cost now matches the file: ৳144.34764). |
 | 10 Dec 2026 | Missed-call status and the outbound callback/new label merged into one function (`linkCallbacks`) with one 7-day rule. Before this, 3 customers were counted inconsistently. |
 | 10 Dec 2026 | Outbound split into missed-call callbacks and new outbound. |
 | 10 Dec 2026 | Added `npm run check` reconciliation. |
+
+## 12. Doctors module
+
+**Source:** the wallboard Daily Report (`reports/daily-report-result_new.php`), fetched by the local server one day at a time. Asked for a date range, the wallboard returns one combined row per doctor, which loses the daily detail.
+
+**Per doctor per day** we keep: login, work, pause, talk, incoming answered and talk time, outgoing dialled/answered and talk time, first login and last logout. Login = work + pause.
+
+**Pay cycle:** 26th of one month to the 25th of the next (setting `cycleEndDay`, default 25). The cycle is named by its end month.
+
+**Honorarium** ([analytics.ts](src/doctors/analytics.ts) `summarise()`):
+- Countable hours = work hours + paid break (break is paid by default, optionally capped as a % of work).
+- If the overload policy is `cap`, each day counts at most the shift length. The default policy, `pay`, counts every hour.
+- Countable hours are rounded to whole hours, like the payroll sheet (setting: or to the minute). A manual ± correction per doctor per cycle is then added.
+- Base pay = paid hours × the doctor's rate (default ৳150/h). Campaign pay = campaign hours × campaign rate. Payable = base + campaign − deduction.
+- Checked against the reference sheet: 132 + 35 = 167 h × 150 = ৳25,050, and 100 × 125 + 8 × 150 = ৳13,700.
+
+**Alerts (per day):** over shift by more than 15 min (or a long day above 10 h, reported once), less than 8 h rest between shifts, pause above 30% of login time, and more than 2 h logged in with no calls. All thresholds can be changed under "Pay & alert rules".
+
+**Still to confirm:** shift schedules per doctor, whether break is paid and capped, how overload hours are paid, why some rates are ৳125, where campaign hours come from, and the exact wallboard request format (checked on the first real login).
+
+**Honorarium sheet:** the on-screen table and Excel export use the payroll sheet's columns (Doctor Name, BMDC, Qualifications, Specialization, working/break/total hours as H.MM.SS, countable hours, campaign hours and pay, per hour honorarium, total, deduction, payable, payment method, e-mail, account details). E-mail and account details appear only in the Excel file and on the doctor's page. The Excel file also has an "Hours check" sheet with exact hours and corrections.
+
+**Doctor details** (BMDC, qualifications, rate, payment method, account details, campaign hours, corrections) are stored in `DOCTORS/profiles.json` through `GET/PUT /api/doctors/profiles`.
+
+**Privacy:** wallboard credentials live only in `.env`. Payroll data and bank details stay on this machine (`DOCTORS/` is gitignored).

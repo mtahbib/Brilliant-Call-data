@@ -1,6 +1,6 @@
 import { get, set, del } from 'idb-keyval';
 import type { CdrRow, Dataset } from './types';
-import { classify } from './parse';
+import { classify, classifyByShape } from './parse';
 
 // Data lives only in this browser (IndexedDB) — nothing is uploaded to a server.
 const KEY = 'bca-dataset-v1';
@@ -8,7 +8,7 @@ const KEY = 'bca-dataset-v1';
 export async function loadDataset(): Promise<Dataset | null> {
   const d = (await get<Dataset>(KEY)) ?? null;
   // Re-classify on every load so rule fixes in classify() apply to data uploaded earlier.
-  if (d) d.rows = d.rows.map((r) => ({ ...r, kind: classify(r.description, r.country) }));
+  if (d) d.rows = d.rows.map((r) => ({ ...r, kind: r.simple ? classifyByShape(r.from, r.to) : classify(r.description, r.country) }));
   return d;
 }
 

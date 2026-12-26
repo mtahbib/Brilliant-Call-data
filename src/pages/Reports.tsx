@@ -5,12 +5,13 @@ import {
   agentTable, daily, heatmap, kpis, monthly, operatorTable, pctChange, pendingCallbacks, topCustomers, UNATTRIBUTED, WEEKDAYS, fmtHour,
 } from '../lib/analytics';
 import { fmtBDT, fmtClock, fmtDate, fmtDateTime, fmtDay, fmtDuration, fmtInt, fmtMonth, fmtPct } from '../lib/format';
-import { PRESETS, presetRange } from '../lib/periods';
+import { PRESETS, presetRange, weekLabel } from '../lib/periods';
 import { downloadXlsx, type Sheet } from '../lib/export';
 import { FilterBar } from '../components/FilterBar';
-import { Card, Delta } from '../components/Kpi';
+import { Card } from '../components/Kpi';
 import { Icon } from '../components/Icons';
 import { MonthTable } from './Trends';
+import { AllHandsCard } from './AllHands';
 import { DEFAULT_FILTERS } from '../App';
 
 const SECTIONS = [
@@ -30,7 +31,7 @@ const TEMPLATES: { label: string; preset: string; sections: SectionId[] }[] = [
   { label: 'Overall report (all data)', preset: 'all', sections: ['summary', 'monthly', 'agents', 'operators', 'hours', 'customers'] },
   { label: 'This month', preset: 'this-month', sections: ['summary', 'daily', 'agents', 'operators', 'callbacks'] },
   { label: 'Last month', preset: 'last-month', sections: ['summary', 'daily', 'agents', 'operators'] },
-  { label: 'Weekly (last 7 days)', preset: '7d', sections: ['summary', 'daily', 'agents', 'callbacks'] },
+  { label: 'Weekly report (Sat–Fri)', preset: 'week', sections: ['summary', 'daily', 'agents', 'callbacks'] },
   { label: 'Agent report', preset: 'this-month', sections: ['summary', 'agents'] },
 ];
 
@@ -109,17 +110,51 @@ export function Reports({ ctx }: { ctx: Ctx }) {
     ];
     return list;
   })();
-  const summaryRows = summarySpec.map((r) => ({
-    Metric: (r.indent ? '   ' : '') + r.label,
-    'This period': r.fmt(r.cur),
-    'Previous period': r.prev === undefined ? '' : r.fmt(r.prev),
-    Change:
-      r.prev === undefined ? '' : r.pts ? `${((r.cur - r.prev) * 100).toFixed(1)} pts` : (() => { const c = pctChange(r.cur, r.prev!); return c === null ? 'new' : `${(c * 100).toFixed(1)}%`; })(),
-  }));
+  const isWeek = ctx.filters.preset === 'week';
+  const curHead = isWeek ? 'This week' : 'This period';
+  const prevHead = isWeek ? 'Previous week' : 'Previous period';
+  /** Δ (difference), Δ % and trend arrow for one summary row. Rates change in points, so they have no Δ %. */
+  const change = (r: (typeof summarySpec)[number]) => {
+    if (r.prev === undefined) return null;
+    const d = r.cur - r.prev;
+    const sign = d > 0 ? '+' : d < 0 ? '−' : '';
+    const delta = r.pts ? `${sign}${Math.abs(d * 100).toFixed(1)} pts` : d === 0 ? '0' : `${sign}${r.fmt(Math.abs(d))}`;
+    const c = r.pts ? undefined : pctChange(r.cur, r.prev);
+    const pct = r.pts ? '–' : c === null ? 'new' : `${c! > 0 ? '+' : c! < 0 ? '−' : ''}${Math.abs(c! * 100).toFixed(2)}%`;
+    const dir = Math.abs(d) < 1e-9 ? 0 : d > 0 ? 1 : -1;
+    const good = dir === 0 ? null : dir > 0 === (r.good ?? true);
+    return { delta, pct, dir, good, arrow: dir > 0 ? '▲' : dir < 0 ? '▼' : '▬' };
+  };
+  const summaryRows = summarySpec.map((r) => {
+    const ch = change(r);
+    return {
+      Metric: (r.indent ? '   ' : '') + r.label,
+      [curHead]: r.fmt(r.cur),
+      [prevHead]: r.prev === undefined ? '' : r.fmt(r.prev),
+      'Δ': ch?.delta ?? '',
+      'Δ %': ch?.pct ?? '',
+      Trend: ch ? `${ch.arrow}${ch.good === null ? '' : ch.good ? ' better' : ' worse'}` : '',
+    };
+  });
+  // a comparison is only fair when both weeks are fully inside the data
+  const coverage = (from: number, to: number) => {
+    const a = Math.max(from, ctx.dataStart), b = Math.min(to - 1, ctx.dataEnd);
+    return a > from + 3600000 || b < to - 1 - 3600000 ? (a > b ? 'no data' : `data only ${fmtDateTime(a)} – ${fmtDateTime(b)}`) : '';
+  };
+  const curCover = isWeek ? coverage(range.from, range.to) : '';
+  const prevCover = isWeek && ctx.prevRange ? coverage(ctx.prevRange.from, ctx.prevRange.to) : '';
 
   function exportExcel() {
     const sheets: Sheet[] = [];
-    if (has('summary')) sheets.push({ name: 'Summary', rows: [{ Metric: 'Period', 'This period': periodLabel, 'Previous period': ctx.prevRange ? `${fmtDate(ctx.prevRange.from)} – ${fmtDate(ctx.prevRange.to - 1)}` : '', Change: filterNote }, ...summaryRows] });
+    if (has('summary'))
+      sheets.push({
+        name: 'Summary',
+        rows: [
+          { Metric: 'Period', [curHead]: isWeek ? weekLabel(range.from) : periodLabel, [prevHead]: ctx.prevRange ? (isWeek ? weekLabel(ctx.prevRange.from) : `${fmtDate(ctx.prevRange.from)} – ${fmtDate(ctx.prevRange.to - 1)}`) : '', 'Δ': '', 'Δ %': '', Trend: filterNote },
+          ...(curCover || prevCover ? [{ Metric: 'Data coverage', [curHead]: curCover || 'full week', [prevHead]: prevCover || 'full week', 'Δ': '', 'Δ %': '', Trend: '' }] : []),
+          ...summaryRows,
+        ],
+      });
     if (has('monthly'))
       sheets.push({
         name: 'Monthly',
@@ -194,26 +229,57 @@ export function Reports({ ctx }: { ctx: Ctx }) {
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 18, fontWeight: 700 }}>Neeramoy · Call Report</div>
             <div className="muted" style={{ fontSize: 13 }}>
-              {PRESETS.find((p) => p.id === ctx.filters.preset)?.label} · {periodLabel}{filterNote ? ` · ${filterNote}` : ''}
+              {isWeek ? <>Weekly report · {weekLabel(range.from)}</> : <>{PRESETS.find((p) => p.id === ctx.filters.preset)?.label} · {periodLabel}</>}{filterNote ? ` · ${filterNote}` : ''}
             </div>
           </div>
           <div className="muted" style={{ fontSize: 12, textAlign: 'right' }}>Generated {fmtDateTime(Date.now())}<br />Brilliant Call Analyser</div>
         </div>
 
+        {isWeek && (
+          <AllHandsCard
+            weekLabel={weekLabel(range.from)}
+            prevLabel={ctx.prevRange ? weekLabel(ctx.prevRange.from) : 'previous week'}
+            rows={[
+              { metric: 'Incoming Total Patient Call', cur: data.k.inbound, prev: data.p?.inbound },
+              { metric: 'Outgoing Total Call', cur: data.k.outbound, prev: data.p?.outbound },
+            ]}
+          />
+        )}
+
         {has('summary') && (
-          <Card title="Summary" subtitle={ctx.prevRange && data.p ? `Compared with ${fmtDate(ctx.prevRange.from)} – ${fmtDate(ctx.prevRange.to - 1)}` : undefined}>
+          <Card
+            title={isWeek ? 'Weekly summary' : 'Summary'}
+            subtitle={
+              ctx.prevRange && data.p
+                ? isWeek
+                  ? `${weekLabel(range.from)} compared with ${weekLabel(ctx.prevRange.from)} · weeks run Saturday 12:00 AM to Friday 11:59 PM`
+                  : `Compared with ${fmtDate(ctx.prevRange.from)} – ${fmtDate(ctx.prevRange.to - 1)}`
+                : isWeek ? `${weekLabel(range.from)} · no data for the previous week` : undefined
+            }
+          >
+            {(curCover || prevCover) && (
+              <div className="notice warn-banner" style={{ marginBottom: 10 }}>
+                <b>Not a full week of data:</b> {curCover && <>this week has {curCover}. </>}{prevCover && <>Previous week has {prevCover}. </>}Upload an export that covers both full weeks for a fair comparison.
+              </div>
+            )}
             <div className="table-wrap">
-              <table>
-                <thead><tr><th>Metric</th><th className="num">This period</th><th className="num">Previous</th><th className="num">Change</th></tr></thead>
+              <table className="week-table">
+                <thead><tr><th>Metric</th><th className="num">{curHead}</th><th className="num">{prevHead}</th><th className="num">Δ</th><th className="num">Δ %</th><th className="num">Trend</th></tr></thead>
                 <tbody>
-                  {summarySpec.map((r) => (
-                    <tr key={r.label}>
-                      <td style={r.indent ? { paddingLeft: 26, color: 'var(--text-2)' } : undefined}>{r.label}</td>
-                      <td className="num"><b>{r.fmt(r.cur)}</b></td>
-                      <td className="num muted">{r.prev === undefined ? '–' : r.fmt(r.prev)}</td>
-                      <td className="num">{r.prev === undefined ? '–' : <Delta cur={r.cur} prev={r.prev} higherIsBetter={r.good ?? true} points={r.pts} />}</td>
-                    </tr>
-                  ))}
+                  {summarySpec.map((r) => {
+                    const ch = change(r);
+                    const cls = ch?.good === null || !ch ? 'flat' : ch.good ? 'good' : 'bad';
+                    return (
+                      <tr key={r.label}>
+                        <td style={r.indent ? { paddingLeft: 26, color: 'var(--text-2)' } : undefined}>{r.label}</td>
+                        <td className="num"><b>{r.fmt(r.cur)}</b></td>
+                        <td className="num muted">{r.prev === undefined ? '–' : r.fmt(r.prev)}</td>
+                        <td className="num">{ch?.delta ?? '–'}</td>
+                        <td className="num">{ch ? <span className={`delta ${cls}`}>{ch.pct}</span> : "–"}</td>
+                        <td className="num">{ch ? <span className={`delta ${cls}`} title={ch.good === null ? 'No change' : ch.good ? 'Better than the previous period' : 'Worse than the previous period'}>{ch.arrow}</span> : '–'}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

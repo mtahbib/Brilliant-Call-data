@@ -19,6 +19,8 @@ export function Dashboard({ ctx }: { ctx: Ctx }) {
   const notes = useMemo(() => insights(k, p, hm, agents), [k, p, hm, agents]);
   const presetLabel = PRESETS.find((x) => x.id === ctx.filters.preset)?.label ?? '';
   const cmp = p ? compareLabel : undefined;
+  // simple CDR exports (From/To/DateAndTime/CallDuration) carry no Amount column
+  const hasCost = useMemo(() => scoped.some((c) => c.amount > 0), [scoped]);
 
   return (
     <>
@@ -51,7 +53,11 @@ export function Dashboard({ ctx }: { ctx: Ctx }) {
         <Kpi label="Total outbound calls" value={fmtInt(k.outbound)} unique={k.uniqueDialled} uniqueLabel="unique numbers" cur={k.outbound} prev={p?.outbound} sub={`${fmtInt(k.callbacks)} callbacks · ${fmtInt(k.newOut)} new`} />
         <Kpi label="Outbound connected" value={fmtInt(k.outConnected)} cur={k.outConnected} prev={p?.outConnected} sub={`${fmtPct(k.connectRate)} connect rate`} compareLabel={cmp} />
         <Kpi label="Total talk time" value={fmtDuration(k.talkSec)} cur={k.talkSec} prev={p?.talkSec} sub={`avg ${fmtDuration(k.avgTalkSec)} / call`} accent="var(--brand-yellow)" />
-        <Kpi label="Call cost" value={fmtBDT(k.cost)} cur={k.cost} prev={p?.cost} higherIsBetter={false} compareLabel={cmp} accent="var(--brand-orange)" />
+        {hasCost ? (
+          <Kpi label="Call cost" value={fmtBDT(k.cost)} cur={k.cost} prev={p?.cost} higherIsBetter={false} compareLabel={cmp} accent="var(--brand-orange)" />
+        ) : (
+          <Kpi label="Call cost" value="–" sub="This export has no cost column" accent="var(--brand-orange)" />
+        )}
       </div>
 
       <div className="grid cols-3-1" style={{ marginBottom: 14 }}>

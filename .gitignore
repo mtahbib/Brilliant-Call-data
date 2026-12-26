@@ -1,2 +1,16 @@
 node_modules
 dist
+
+# Doctor rosters / payroll: contains bank details, never commit
+/DOCTORS/
+.env
+.env.*
+!.env.example
+
+# call exports contain customer phone numbers: keep them out of git
+*CDR*.xlsx
+*CDR*.csv
+
+# Vercel build output / local link
+.vercel
+*.tsbuildinfo

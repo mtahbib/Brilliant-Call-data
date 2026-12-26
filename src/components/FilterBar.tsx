@@ -1,5 +1,5 @@
 import type { Ctx } from '../lib/context';
-import { PRESETS, presetRange } from '../lib/periods';
+import { PRESETS, presetRange, weekRange, weeksIn } from '../lib/periods';
 import { fmtDate, fromInputDate, toInputDate } from '../lib/format';
 import { Icon } from './Icons';
 import { DEFAULT_FILTERS } from '../App';
@@ -26,6 +26,16 @@ export function FilterBar({ ctx, hideDate }: { ctx: Ctx; hideDate?: boolean }) {
               ))}
             </select>
           </div>
+          {f.preset === 'week' && (
+            <div className="field">
+              <label>Week (Sat 12:00 AM – Fri 11:59 PM)</label>
+              <select className="ctl" value={range.from} onChange={(e) => { const w = weekRange(Number(e.target.value)); set({ from: w.from, to: w.to }); }}>
+                {weeksIn(dataStart, dataEnd).map((w) => (
+                  <option key={w.from} value={w.from}>{w.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
           {f.preset === 'custom' && (
             <>
               <div className="field">

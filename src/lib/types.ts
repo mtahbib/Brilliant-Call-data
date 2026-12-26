@@ -14,6 +14,7 @@ export interface CdrRow {
   durationSec: number;
   amount: number;
   kind: LegKind;
+  simple?: boolean; // from a one-row-per-call export (no call-type column): direction comes from From/To
 }
 
 export type InboundStatus = 'answered' | 'missed';

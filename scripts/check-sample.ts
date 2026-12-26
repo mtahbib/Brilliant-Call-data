@@ -3,7 +3,8 @@
 // Prints the headline numbers, then PASS/FAIL for each consistency rule. Exits 1 on any FAIL.
 import { readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
-import { parseWorkbook } from '../src/lib/parse';
+import { parseWorkbook, parseDate, parseDuration, classifyByShape, detectDateOrder } from '../src/lib/parse';
+import { weekStart, weekRange, previousRange } from '../src/lib/periods';
 import {
   buildCalls, kpis, monthly, daily, agentTable, operatorTable, pendingCallbacks, heatmap,
 } from '../src/lib/analytics';
@@ -41,6 +42,7 @@ console.table(ops.map((o) => ({ operator: o.operator, calls: o.calls, inbound: o
 
 /* ------------------------------------------------------------ checks */
 let failed = 0;
+const t2 = (x: string) => new Date(x).getTime();
 const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failed++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
@@ -72,6 +74,19 @@ check('Pending-callback list = "callers awaiting callback" KPI', pendingCallback
 check('Unique callers ≤ inbound calls; unique missed ≤ missed calls', k.uniqueCallers <= k.inbound && k.uniqueMissedCallers <= k.missed);
 check('Need-callback callers ≤ unique missed callers', k.pendingCallbacks <= k.uniqueMissedCallers);
 check('Unique callers = distinct numbers on inbound calls', k.uniqueCallers === new Set(calls.filter((c) => c.direction === 'inbound').map((c) => c.customerKey)).size);
+// Weekly report: Saturday 12:00 AM → Friday 11:59:59 PM, compared with the Sat–Fri week before
+{
+  const t = (x: string) => new Date(x).getTime();
+  check('Week: Sat 00:00 and Fri 23:59:59 fall in the same Sat–Fri week', weekStart(t('2026-12-19T00:00:00')) === t('2026-12-19T00:00:00') && weekStart(t('2026-12-25T23:59:59')) === t('2026-12-19T00:00:00'));
+  check('Week: Sat 26 Dec 00:00:01 starts a new week', weekStart(t('2026-12-26T00:00:01')) === t('2026-12-26T00:00:00'));
+  const w = weekRange(t('2026-12-19T00:00:00')), pw = previousRange('week', w);
+  check('Week is 7 days; previous week = Sat 12 → Fri 18 Dec', w.to - w.from === 7 * 86400000 && pw.from === t('2026-12-12T00:00:00') && pw.to === w.from);
+}
+// Simple CDR exports (From, To, DateAndTime, CallDuration)
+check('mm/dd/yyyy detected and parsed (12/26/2026 12:17:32 PM)', detectDateOrder(['12/26/2026 12:17:32 PM', '12/05/2026 1:00:00 AM']) === 'mdy' && parseDate('12/26/2026 12:17:32 PM', 'mdy') === t2('2026-12-26T12:17:32'));
+check('dd/mm/yyyy stays the default', detectDateOrder(['26/12/2026 10:00']) === 'dmy');
+check('"129 sec" = 129 s, "2 min 5 sec" = 125 s, "Missed Call" = 0', parseDuration('129 sec') === 129 && parseDuration('2 min 5 sec') === 125 && parseDuration('Missed Call') === 0);
+check('Direction from From/To: ext→number outbound, number→ext / number→number inbound', classifyByShape('5002 (Agent)', '01800000000') === 'outbound' && classifyByShape('+8801800000000', '5002 (Agent)') === 'inbound' && classifyByShape('+8801800000000', '8809600000000') === 'inbound');
 const rates = new Set(byKind('outbound').filter((r) => r.amount > 0 && r.durationSec > 0).map((r) => (r.amount / r.durationSec * 60).toFixed(3)));
 console.log(`INFO  Per-minute rates seen in the file: ${[...rates].map((x) => `৳${x}`).join(', ')}`);
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed');

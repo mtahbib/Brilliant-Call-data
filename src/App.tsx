@@ -13,6 +13,7 @@ import { Callbacks } from './pages/Callbacks';
 import { CallLog } from './pages/CallLog';
 import { Reports } from './pages/Reports';
 import { DataPage } from './pages/DataPage';
+import { DoctorsRoot } from './doctors/DoctorsRoot';
 
 export const DEFAULT_FILTERS: Filters = {
   from: null,
@@ -32,6 +33,7 @@ const PAGES = [
   { id: 'callbacks', label: 'Missed & callbacks', icon: Icon.callback },
   { id: 'log', label: 'Call log', icon: Icon.log },
   { id: 'reports', label: 'Reports', icon: Icon.report },
+  { id: 'doctors', label: 'Doctors', icon: Icon.doctor },
   { id: 'data', label: 'Data files', icon: Icon.data },
 ] as const;
 
@@ -64,7 +66,7 @@ export default function App() {
     const dataStart = calls.reduce((m, c) => Math.min(m, c.start), Infinity);
     const dataEnd = calls.reduce((m, c) => Math.max(m, c.start), 0);
     const range =
-      filters.preset === 'custom' && filters.from !== null && filters.to !== null
+      (filters.preset === 'custom' || filters.preset === 'week') && filters.from !== null && filters.to !== null
         ? { from: filters.from, to: filters.to }
         : presetRange(filters.preset, dataStart, dataEnd);
     const scoped = applyFilters(calls, filters, { ignoreDate: true });
@@ -110,7 +112,7 @@ export default function App() {
           </div>
         </div>
         {PAGES.map((p) => (
-          <button key={p.id} className={`nav-btn ${page === p.id ? 'active' : ''}`} onClick={() => go(p.id)} disabled={!ctx && p.id !== 'data'}>
+          <button key={p.id} className={`nav-btn ${page === p.id || (p.id === 'doctors' && page.startsWith('doctor/')) ? 'active' : ''}`} onClick={() => go(p.id)} disabled={!ctx && p.id !== 'data' && p.id !== 'doctors'}>
             <p.icon />
             {p.label}
             {p.id === 'callbacks' && pending > 0 && <span className="nav-badge">{pending}</span>}
@@ -131,7 +133,9 @@ export default function App() {
       </aside>
 
       <main className="main">
-        {!ctx ? (
+        {page === 'doctors' || page.startsWith('doctor/') ? (
+          <DoctorsRoot page={page} go={go} />
+        ) : !ctx ? (
           page === 'data' && dataset ? (
             <DataPage dataset={dataset} onDataset={setDataset} />
           ) : (
