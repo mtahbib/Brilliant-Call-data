@@ -34,7 +34,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: 'warning',
 });
-writeFileSync(`${fn}/.vc-config.json`, JSON.stringify({ runtime: `nodejs${nodeMajor}.x`, handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60 }, null, 2));
+writeFileSync(`${fn}/.vc-config.json`, JSON.stringify({ runtime: `nodejs${nodeMajor}.x`, handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60, regions: [process.env.VERCEL_FUNCTION_REGION || 'bom1'] }, null, 2));
 writeFileSync(`${fn}/package.json`, JSON.stringify({ type: 'module' }));
 
 writeFileSync(
