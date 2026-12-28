@@ -68,10 +68,18 @@ export function buildCalls(rows: CdrRow[]): Call[] {
   const calls: Call[] = [];
   const sorted = [...rows].sort((a, b) => a.start - b.start);
 
+  // The PBX names the extension ("5002 (Farid)") on some ring legs and only gives its account number on others.
+  // Learn account → agent from the named legs so the unnamed legs of the same extension are attributed too.
+  const accountAgent = new Map<string, string>();
+  for (const r of sorted) {
+    if ((r.kind === 'network' || r.kind === 'internal') && r.account && agentLabel(r.to)) accountAgent.set(r.account, agentLabel(r.to));
+  }
+  const legAgent = (l: CdrRow) => agentLabel(l.to) || accountAgent.get(l.account) || '';
+
   // index of agent-answered legs by caller
   const answeredLegs = new Map<string, CdrRow[]>();
   for (const r of sorted) {
-    if ((r.kind === 'network' || r.kind === 'internal') && r.durationSec > 0 && (agentLabel(r.to) || r.huntGroup || /^x\d+/i.test(r.to))) {
+    if ((r.kind === 'network' || r.kind === 'internal') && r.durationSec > 0 && (legAgent(r) || r.huntGroup || /^x\d+/i.test(r.to))) {
       const k = phoneKey(r.from);
       if (!answeredLegs.has(k)) answeredLegs.set(k, []);
       answeredLegs.get(k)!.push(r);
@@ -95,12 +103,14 @@ export function buildCalls(rows: CdrRow[]): Call[] {
     const key = phoneKey(r.from);
     let agent = agentLabel(r.to);
     let talkSec = agent ? r.durationSec : 0;
+    let answerLeg: CdrRow | undefined;
     if (!agent) {
       const legs = answeredLegs.get(key) ?? [];
       const inWindow = legs.filter((l) => l.start >= r.start - 2000 && l.start <= r.end + 2000);
-      const best = inWindow.find((l) => agentLabel(l.to)) ?? inWindow[0];
+      const best = inWindow.find((l) => legAgent(l)) ?? inWindow[0];
       if (best) {
-        agent = agentLabel(best.to) || 'Ring group (unidentified)';
+        answerLeg = best;
+        agent = legAgent(best) || 'Ring group (unidentified)';
         talkSec = best.durationSec;
       }
     }
@@ -119,6 +129,7 @@ export function buildCalls(rows: CdrRow[]): Call[] {
       talkSec,
       amount: r.amount,
       connected: !!agent && talkSec > 0,
+      ...recIds(answerLeg, r),
     });
   }
 
@@ -139,12 +150,19 @@ export function buildCalls(rows: CdrRow[]): Call[] {
       talkSec: r.durationSec,
       amount: r.amount,
       connected: r.durationSec > 0,
+      ...recIds(r),
     });
   }
 
   calls.sort((a, b) => b.start - a.start);
   linkCallbacks(calls);
   return calls;
+}
+
+/** Record ids to try for a call's recording (live API data only), most likely first. */
+function recIds(...legs: (CdrRow | undefined)[]): { recXdrs?: string[] } {
+  const ids = [...new Set(legs.map((l) => l?.xdr).filter((x): x is string => !!x))];
+  return ids.length ? { recXdrs: ids } : {};
 }
 
 /** A missed call older than this is no longer "waiting": calling that number later counts as new outbound. */

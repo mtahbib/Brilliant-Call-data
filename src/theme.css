@@ -312,3 +312,6 @@ table.allhands td .pct { background: #bfbfbf; padding: 1px 3px; }
 /* Doctors sign-in */
 .login-box { max-width: 420px; margin: 0 auto; }
 .login-box input.ctl { width: 100%; max-width: 280px; text-align: center; }
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-box { display: flex; flex-direction: column; align-items: center; }
+.link-btn { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }

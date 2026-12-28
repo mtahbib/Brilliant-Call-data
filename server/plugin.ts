@@ -17,7 +17,7 @@ export function wallboardApi(): Plugin {
   return {
     name: 'doctors-api',
     configResolved(config) {
-      const env = loadEnv(config.mode, config.root, ['WALLBOARD_', 'APP_', 'AUTH_']);
+      const env = loadEnv(config.mode, config.root, ['WALLBOARD_', 'APP_', 'AUTH_', 'BRILLIANT_', 'TELEGRAM_', 'ALERT_']);
       handle = createApi({
         wallboardUrl: env.WALLBOARD_URL || '',
         wallboardUser: env.WALLBOARD_USER || '',
@@ -27,10 +27,27 @@ export function wallboardApi(): Plugin {
         password: env.APP_PASSWORD || '',
         secret: env.AUTH_SECRET || '',
         requirePassword: false, // on this computer the lock is optional
+        cdr: {
+          baseUrl: env.BRILLIANT_API_URL || '',
+          accessKey: env.BRILLIANT_ACCESS_KEY || '',
+          secretKey: env.BRILLIANT_SECRET_KEY || '',
+          tz: env.BRILLIANT_API_TZ || 'UTC',
+          cacheDir: resolve(config.root, '.cache/cdr'), // customer numbers: gitignored
+        },
+        alerts: {
+          botToken: env.TELEGRAM_BOT_TOKEN || '',
+          chatIds: (env.TELEGRAM_CHAT_ID || '').split(',').map((x) => x.trim()).filter(Boolean),
+          stateFile: resolve(config.root, '.cache/alerts.json'), // which calls were already alerted
+          secret: env.ALERT_SECRET || '',
+          dropCampaigns: (env.WALLBOARD_ALERT_CAMPAIGNS ?? 'Neeramoy_CS').split(',').map((x) => x.trim()).filter(Boolean),
+        },
       });
     },
     configureServer(server) {
       server.middlewares.use(middleware);
+      // missed-call alerts to Telegram every minute while the dev server runs
+      const timer = handle.startAlertTimer();
+      if (timer) server.httpServer?.once('close', () => timer.close());
     },
     configurePreviewServer(server) {
       server.middlewares.use(middleware);

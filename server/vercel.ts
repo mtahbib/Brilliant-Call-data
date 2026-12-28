@@ -4,7 +4,9 @@ import { createApi } from './api';
 /**
  * Vercel serverless entry. Every /api/* request is routed here (see scripts/vercel-output.mjs).
  * Set these in Vercel → Project → Settings → Environment Variables (never in git):
- *   WALLBOARD_URL, WALLBOARD_USER, WALLBOARD_PASS, APP_PASSWORD, AUTH_SECRET (optional)
+ *   WALLBOARD_URL, WALLBOARD_USER, WALLBOARD_PASS, APP_PASSWORD, AUTH_SECRET (optional),
+ *   BRILLIANT_API_URL, BRILLIANT_ACCESS_KEY, BRILLIANT_SECRET_KEY, BRILLIANT_API_TZ (optional, default UTC)
+ *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ALERT_SECRET (missed-call alerts; a pinger calls /api/alerts/run?key=…)
  * Without APP_PASSWORD the function refuses to serve doctor data.
  */
 const handle = createApi({
@@ -16,6 +18,20 @@ const handle = createApi({
   password: process.env.APP_PASSWORD || '',
   secret: process.env.AUTH_SECRET || '',
   requirePassword: true,
+  cdr: {
+    baseUrl: process.env.BRILLIANT_API_URL || '',
+    accessKey: process.env.BRILLIANT_ACCESS_KEY || '',
+    secretKey: process.env.BRILLIANT_SECRET_KEY || '',
+    tz: process.env.BRILLIANT_API_TZ || 'UTC',
+    cacheDir: '/tmp/cdr-cache',
+  },
+  alerts: {
+    botToken: process.env.TELEGRAM_BOT_TOKEN || '',
+    chatIds: (process.env.TELEGRAM_CHAT_ID || '').split(',').map((x) => x.trim()).filter(Boolean),
+    stateFile: '/tmp/alerts-state.json', // which calls were already alerted
+    secret: process.env.ALERT_SECRET || '',
+    dropCampaigns: (process.env.WALLBOARD_ALERT_CAMPAIGNS ?? 'Neeramoy_CS').split(',').map((x) => x.trim()).filter(Boolean),
+  },
 });
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {

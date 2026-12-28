@@ -46,90 +46,10 @@ const todayStr = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/* ------------------------------------------------------------------ password gate */
-
-type Auth = { state: 'checking' } | { state: 'ok'; required: boolean } | { state: 'login'; error?: string } | { state: 'broken'; error: string };
-
-/**
- * The Doctors tab shows hours and pay, so it can be locked with APP_PASSWORD (required on Vercel).
- * The check happens on the server: without the session cookie the API returns no doctor data.
- */
-export function DoctorsRoot(props: { page: string; go: (p: string) => void }) {
-  const [auth, setAuth] = useState<Auth>({ state: 'checking' });
-  const check = useCallback(() => {
-    fetch('/api/auth/status')
-      .then(async (r) => {
-        if (!r.ok || !r.headers.get('content-type')?.includes('json')) return setAuth({ state: 'ok', required: false }); // no API (static preview)
-        const j = await r.json();
-        if (j.error) setAuth({ state: 'broken', error: j.error });
-        else setAuth(j.ok ? { state: 'ok', required: !!j.required } : { state: 'login' });
-      })
-      .catch(() => setAuth({ state: 'ok', required: false }));
-  }, []);
-  useEffect(check, [check]);
-  const lock = useCallback(() => {
-    fetch('/api/auth/logout', { method: 'POST' }).finally(() => setAuth({ state: 'login' }));
-  }, []);
-  const expired = useCallback(() => setAuth({ state: 'login', error: 'Your session ended. Sign in again.' }), []);
-
-  if (auth.state === 'checking') return null;
-  if (auth.state === 'broken') return <Locked message={auth.error} />;
-  if (auth.state === 'login') return <Login error={auth.error} onDone={check} />;
-  return <DoctorsApp {...props} lock={auth.required ? lock : undefined} onExpired={expired} />;
-}
-
-function Login({ error, onDone }: { error?: string; onDone: () => void }) {
-  const [pw, setPw] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(error ?? '');
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pw) return;
-    setBusy(true);
-    setMsg('');
-    try {
-      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
-      const j = await r.json().catch(() => ({}));
-      if (r.ok) return onDone();
-      setMsg(j.error || 'Sign-in failed');
-    } catch {
-      setMsg('Could not reach the server');
-    } finally {
-      setBusy(false);
-      setPw('');
-    }
-  };
-  return (
-    <div className="welcome">
-      <form className="drop login-box" style={{ cursor: 'default' }} onSubmit={submit}>
-        <img src="/logo.jpg" alt="" />
-        <h2>Doctors · sign in</h2>
-        <p>Doctor hours and honorarium are private. Enter the Doctors password to continue.</p>
-        <input className="ctl" type="password" autoComplete="current-password" autoFocus placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Password" />
-        {msg && <p className="txt-bad" style={{ margin: '8px 0 0' }}>{msg}</p>}
-        <button className="btn primary" type="submit" disabled={busy || !pw} style={{ marginTop: 12 }}>{busy ? 'Checking…' : 'Sign in'}</button>
-        <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>You stay signed in for 12 hours on this browser.</p>
-      </form>
-    </div>
-  );
-}
-
-function Locked({ message }: { message: string }) {
-  return (
-    <div className="welcome">
-      <div className="drop" style={{ cursor: 'default' }}>
-        <img src="/logo.jpg" alt="" />
-        <h2>Doctors tab is locked</h2>
-        <p className="txt-bad">{message}</p>
-        <p className="muted" style={{ fontSize: 13 }}>Add <code>APP_PASSWORD</code> to the server's environment variables, then redeploy.</p>
-      </div>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ app */
 
-function DoctorsApp({ page, go, lock, onExpired }: { page: string; go: (p: string) => void; lock?: () => void; onExpired: () => void }) {
+/** The Doctors tab. Sign-in is handled for the whole app by components/Auth.tsx. */
+export function DoctorsRoot({ page, go, lock, onExpired }: { page: string; go: (p: string) => void; lock?: () => void; onExpired: () => void }) {
   const [store, setStore] = useState<DoctorStore | null>(null);
   const [cycleId, setCycleId] = useState<string>('');
   const [live, setLive] = useState<LiveState>({ configured: null, syncing: false, error: '' });

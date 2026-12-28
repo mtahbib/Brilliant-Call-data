@@ -14,3 +14,6 @@ dist
 # Vercel build output / local link
 .vercel
 *.tsbuildinfo
+
+# server-side caches (call records contain customer numbers)
+/.cache/

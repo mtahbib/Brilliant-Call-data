@@ -1,10 +1,13 @@
+import { AlertsCard } from '../components/AlertsCard';
 import type { Dataset } from '../lib/types';
 import { clearDataset } from '../lib/store';
 import { Upload } from '../components/Upload';
 import { Card } from '../components/Kpi';
 import { fmtDate, fmtDateTime } from '../lib/format';
+import type { LiveState } from '../App';
+import { DEFAULT_HISTORY_MONTHS } from '../lib/live';
 
-export function DataPage({ dataset, onDataset }: { dataset: Dataset; onDataset: (d: Dataset | null) => void }) {
+export function DataPage({ dataset, onDataset, live, sync }: { dataset: Dataset; onDataset: (d: Dataset | null) => void; live: LiveState; sync: (months?: number) => void }) {
   const times = dataset.rows.map((r) => r.start);
   let min = Infinity, max = -Infinity;
   for (const t of times) {
@@ -34,6 +37,8 @@ export function DataPage({ dataset, onDataset }: { dataset: Dataset; onDataset: 
         </button>
       </div>
       <div className="stack">
+        {live.configured && <LiveCard dataset={dataset} live={live} sync={sync} />}
+        {live.configured && <AlertsCard />}
         <Upload dataset={dataset} onDataset={onDataset} compact />
         <Card title="Upload history">
           <div className="table-wrap">
@@ -65,5 +70,47 @@ export function DataPage({ dataset, onDataset }: { dataset: Dataset; onDataset: 
         </Card>
       </div>
     </>
+  );
+}
+
+function LiveCard({ dataset, live, sync }: { dataset: Dataset; live: LiveState; sync: (months?: number) => void }) {
+  const l = dataset.live;
+  const months = l?.historyMonths ?? DEFAULT_HISTORY_MONTHS;
+  return (
+    <Card
+      title="Live call records (Brilliant CDR API)"
+      subtitle="Fetched by the server with the API keys in its settings; refreshes every 5 minutes while the app is open."
+      actions={<button className="btn primary" onClick={() => sync()} disabled={live.syncing}>{live.syncing ? 'Syncing…' : 'Sync now'}</button>}
+    >
+      <div className="settings-grid">
+        <div className="setting">
+          <span>Status<small>{l ? `last update ${fmtDateTime(l.lastSync)}` : 'not loaded yet'}</small></span>
+          <b className={live.error ? 'txt-bad' : undefined}>
+            {live.syncing ? `Loading${live.progress ? ` ${live.progress.done}/${live.progress.total} weeks` : ''}…` : live.error ? `Failed: ${live.error}` : l ? 'Up to date' : 'Waiting'}
+          </b>
+        </div>
+        <div className="setting">
+          <span>Loaded<small>days that come from the API</small></span>
+          <b>{l ? `${fmtDate(new Date(l.syncedFrom).getTime())} – ${fmtDate(new Date(l.syncedTo).getTime())}` : '–'}</b>
+        </div>
+        <label className="setting">
+          <span>History<small>how many months to keep</small></span>
+          <select className="ctl" value={months} disabled={live.syncing} onChange={(e) => sync(Number(e.target.value))}>
+            <option value={1}>This month</option>
+            <option value={3}>3 months</option>
+            <option value={6}>6 months</option>
+            <option value={12}>12 months</option>
+          </select>
+        </label>
+      </div>
+      {!!l?.warnings?.length && (
+        <div className="notice warn-banner" style={{ marginTop: 10 }}>
+          <b>Some periods may be incomplete:</b> {l.warnings.slice(0, 3).join(' ')}
+        </div>
+      )}
+      <p className="muted" style={{ fontSize: 12.5, margin: '10px 0 0' }}>
+        Days loaded from the API replace any uploaded file for the same day, so nothing is counted twice. Uploads still work for days the API doesn't cover.
+      </p>
+    </Card>
   );
 }

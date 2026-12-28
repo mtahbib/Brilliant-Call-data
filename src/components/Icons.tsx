@@ -13,6 +13,8 @@ export const Icon = {
   callback: () => <I><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2" /><path d="M15 3v6h6" /><path d="M21 3l-6 6" /></I>,
   log: () => <I><path d="M8 6h13M8 12h13M8 18h13" /><circle cx="3.5" cy="6" r="1" /><circle cx="3.5" cy="12" r="1" /><circle cx="3.5" cy="18" r="1" /></I>,
   report: () => <I><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z" /><path d="M14 3v6h6" /><path d="M8 17v-3M12 17v-6M16 17v-2" /></I>,
+  recording: () => <I><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0014 0" /><path d="M12 18v3" /></I>,
+  play: () => <I><path d="M7 5l12 7-12 7z" /></I>,
   data: () => <I><ellipse cx="12" cy="5.5" rx="8" ry="2.5" /><path d="M4 5.5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6" /><path d="M4 11.5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6" /></I>,
   doctor: () => <I><path d="M6 3v5a4 4 0 008 0V3" /><path d="M10 12v3a5 5 0 0010 0v-2" /><circle cx="20" cy="11" r="2" /></I>,
   upload: () => <I><path d="M12 16V4" /><path d="M7 9l5-5 5 5" /><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3" /></I>,
