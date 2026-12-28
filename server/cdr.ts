@@ -1,3 +1,4 @@
+import { timedFetch } from './http';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CdrRow } from '../src/lib/types';
@@ -134,7 +135,7 @@ export class BrilliantCdr {
     const url = `${this.cfg.baseUrl.replace(/\/+$/, '')}/api/v1/customer/cdr?${q}`;
     let res: Response | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
-      res = await fetch(url, { headers: { 'X-Access-Key': this.cfg.accessKey, 'X-Secret-Key': this.cfg.secretKey, Accept: 'application/json' } });
+      res = await timedFetch(url, { headers: { 'X-Access-Key': this.cfg.accessKey, 'X-Secret-Key': this.cfg.secretKey, Accept: 'application/json' } });
       if (res.status < 500 && res.status !== 429) break;
       await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
     }
@@ -159,7 +160,7 @@ export class BrilliantCdr {
   async recording(xdrs: string[]): Promise<{ type: string; body: Buffer } | { missing: string }> {
     let last = 'No recording for this call';
     for (const id of xdrs) {
-      const res = await fetch(`${this.cfg.baseUrl.replace(/\/+$/, '')}/api/v1/xdr/${encodeURIComponent(id)}/recording`, {
+      const res = await timedFetch(`${this.cfg.baseUrl.replace(/\/+$/, '')}/api/v1/xdr/${encodeURIComponent(id)}/recording`, {
         headers: { 'X-Access-Key': this.cfg.accessKey, 'X-Secret-Key': this.cfg.secretKey },
       });
       const type = res.headers.get('content-type') ?? '';

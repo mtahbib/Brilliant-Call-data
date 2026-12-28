@@ -1,3 +1,4 @@
+import { timedFetch } from './http';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { BrilliantCdr } from './cdr';
@@ -108,7 +109,7 @@ export class MissedCallAlerts {
   /** Send a message to every configured chat. */
   async send(text: string) {
     for (const chat of this.cfg.chatIds) {
-      const r = await fetch(`${this.cfg.telegramBase ?? 'https://api.telegram.org'}/bot${this.cfg.botToken}/sendMessage`, {
+      const r = await timedFetch(`${this.cfg.telegramBase ?? 'https://api.telegram.org'}/bot${this.cfg.botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true }),
@@ -121,7 +122,7 @@ export class MissedCallAlerts {
 
   /** Chats that have messaged the bot recently: helps find TELEGRAM_CHAT_ID. */
   async recentChats(): Promise<{ id: number; name: string; type: string }[]> {
-    const r = await fetch(`${this.cfg.telegramBase ?? 'https://api.telegram.org'}/bot${this.cfg.botToken}/getUpdates`);
+    const r = await timedFetch(`${this.cfg.telegramBase ?? 'https://api.telegram.org'}/bot${this.cfg.botToken}/getUpdates`);
     const j = (await r.json().catch(() => ({}))) as { ok?: boolean; description?: string; result?: { channel_post?: { chat: { id: number; type: string; title?: string } }; message?: { chat: { id: number; type: string; title?: string; first_name?: string; last_name?: string; username?: string } }; my_chat_member?: { chat: { id: number; type: string; title?: string } } }[] };
     if (!j.ok) throw new Error(`Telegram: ${j.description || `HTTP ${r.status}`}`);
     const out = new Map<number, { id: number; name: string; type: string }>();
@@ -134,7 +135,7 @@ export class MissedCallAlerts {
 
   /** A new invite link to the first chat (the bot must be an admin with "Invite users"). */
   async inviteLink(): Promise<string> {
-    const r = await fetch(`${this.cfg.telegramBase ?? 'https://api.telegram.org'}/bot${this.cfg.botToken}/createChatInviteLink`, {
+    const r = await timedFetch(`${this.cfg.telegramBase ?? 'https://api.telegram.org'}/bot${this.cfg.botToken}/createChatInviteLink`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ chat_id: this.cfg.chatIds[0], name: 'Call alerts', creates_join_request: true }),

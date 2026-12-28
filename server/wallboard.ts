@@ -1,3 +1,4 @@
+import { timedFetch } from './http';
 /**
  * Live connector for the iHelpBD wallboard (VICIdial). Runs inside the Vite dev/preview server,
  * never in the browser, so the login stays on this machine and the browser only sees doctor rows.
@@ -54,7 +55,7 @@ export class Wallboard {
 
   private async login() {
     const url = `${this.cfg.base}/login_validetion.php?username=${encodeURIComponent(this.cfg.username)}&password=${encodeURIComponent(this.cfg.password)}`;
-    const res = await fetch(url, { redirect: 'manual' });
+    const res = await timedFetch(url, { redirect: 'manual' });
     const text = (await res.text()).trim();
     const cookies = res.headers.getSetCookie?.() ?? [];
     if (text !== 'LOGIN_OK') throw new Error(`Wallboard login failed: ${text.slice(0, 120) || res.status}`);
@@ -73,10 +74,10 @@ export class Wallboard {
     const params = new URLSearchParams({ date_start: `${m}/${d}/${y}`, date_end: `${m}/${d}/${y}`, agent_name: 'All' });
     const url = `${this.cfg.base}/reports/daily-report-result_new.php`;
     const headers = { Cookie: this.cookie, 'X-Requested-With': 'XMLHttpRequest' };
-    let res = await fetch(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' }, body: params });
+    let res = await timedFetch(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' }, body: params });
     let body = await res.text();
     if (!looksLikeReport(body)) {
-      res = await fetch(`${url}?${params}`, { headers });
+      res = await timedFetch(`${url}?${params}`, { headers });
       body = await res.text();
     }
     if (/login|relogin|idialer\.php/i.test(body) && !looksLikeReport(body)) {
@@ -112,7 +113,7 @@ export class Wallboard {
   async drops(from: string, to: string): Promise<WallboardDrop[]> {
     const get = async () => {
       await this.ensureLogin();
-      const res = await fetch(`${this.cfg.base}/reports/drop-real-result.php`, {
+      const res = await timedFetch(`${this.cfg.base}/reports/drop-real-result.php`, {
         method: 'POST',
         headers: { Cookie: this.cookie, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ date_start: from, date_end: to }),
