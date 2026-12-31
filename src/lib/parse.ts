@@ -5,7 +5,7 @@ import type { CdrRow, LegKind } from './types';
  * Column aliases. Exports from different PBX versions name columns slightly
  * differently, so each field is matched by any of several header spellings.
  */
-const COLUMNS: Record<keyof Omit<CdrRow, 'key' | 'kind' | 'simple' | 'xdr' | 'hasRecording'>, string[]> = {
+const COLUMNS: Record<keyof Omit<CdrRow, 'key' | 'kind' | 'simple'>, string[]> = {
   account: ['account', 'account id', 'billing account'],
   from: ['from', 'caller', 'calling number', 'cli', 'source'],
   to: ['to', 'callee', 'called number', 'destination number', 'dialed number'],

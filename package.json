@@ -8,9 +8,7 @@
     "build": "tsc -b && vite build && node scripts/vercel-output.mjs",
     "preview": "vite preview",
     "check": "tsx scripts/check-sample.ts",
-    "check:doctors": "tsx scripts/check-doctors.ts",
-    "check:cdr": "tsx scripts/check-cdr.ts",
-    "check:alerts": "tsx scripts/check-alerts.ts"
+    "check:doctors": "tsx scripts/check-doctors.ts"
   },
   "dependencies": {
     "idb-keyval": "^6.3.0",
