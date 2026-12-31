@@ -169,7 +169,7 @@ export default function App() {
             <span>by Neeramoy</span>
           </div>
         </div>
-        {PAGES.map((p) => (
+        {PAGES.filter((p) => p.id !== 'recordings' || live.configured).map((p) => (
           <button key={p.id} className={`nav-btn ${page === p.id || (p.id === 'doctors' && page.startsWith('doctor/')) ? 'active' : ''}`} onClick={() => go(p.id)} disabled={!ctx && p.id !== 'data' && p.id !== 'doctors'}>
             <p.icon />
             {p.label}
